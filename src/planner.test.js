@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePlan, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
+import { makePlan, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
 import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
@@ -106,4 +106,17 @@ test('shakes fill a protein gap, and powder you own is free', () => {
 test('extras that break a food rule are left out, not forced in', () => {
   assert.ok(!slots({ ...day, prefs: ['paleo'], shakes: '2' }).some((x) => x.meal === 'Shake'));
   for (const slot of ['c', 's', 'p']) for (const r of poolFor({ ...day, prefs: ['vegan', 'nutfree'] }, slot)) assert.ok(!r.items.some((i) => ['dairy', 'egg', 'honey', 'nut'].some((t) => i.tags.has(t))), r.name);
+});
+
+test('comparing stores ranks them by what you would pay, with your own prices counted', () => {
+  const s = { ...base, budget: 20 }, none = () => ({});
+  const rows = compareStores(s, none);
+  assert.equal(rows.length, STORES.length - 1); // not "Another store"
+  rows.forEach((r, i) => assert.ok(!i || r.total >= rows[i - 1].total));
+  const cost = (list, id) => list.find((r) => r.store.id === id).total;
+  assert.ok(cost(rows, 'aldi') < cost(rows, 'wholefoods'));
+  const { meals } = makePlan({ ...base, budget: 90 });
+  for (const r of compareStores(base, none, meals)) assert.equal(r.total, cartFor(meals, { ...base, store: r.store.id }).total);
+  const cheap = Object.fromEntries(cartFor(meals, base).lines.map((l) => [l.id, { price: 0.01, per: l.per, pack: l.pack, mine: true }]));
+  assert.equal(compareStores(base, (id) => (id === 'publix' ? cheap : {}), meals)[0].store.id, 'publix');
 });

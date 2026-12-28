@@ -213,3 +213,15 @@ dialog form[method=dialog] { position: sticky; top: 0; height: 0; text-align: ri
 #say:empty { padding: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .intro .go { margin-bottom: 14px; }
+.rules a { display: inline-block; padding: 4px 0; }
+.intro [data-compare] { margin-top: 10px; }
+@media (min-width: 601px) { .intro [data-compare] { margin: 0 0 0 6px; } }
+
+/* store comparison */
+dialog .compare { margin: 16px 0; padding: 0; list-style: none; }
+dialog .compare li { margin: 0; border-top: 1px solid var(--line); }
+.compare button { display: flex; justify-content: space-between; gap: 16px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; background: none; text-align: left; }
+.compare button:hover { background: var(--panel); }
+.compare [aria-current] { background: #edf4f0; }
+.compare span + span { text-align: right; }
+.compare small { display: block; font-size: .84rem; color: var(--soft); }

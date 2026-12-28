@@ -247,3 +247,21 @@ export function swapMeal(meals, index, s, random = Math.random) {
   const from = fresh.length ? fresh : fits;
   return from[Math.floor(random() * from.length)] || null;
 }
+
+// What these answers cost at every store, cheapest first: the given week, or without one the cheapest week found for each store.
+// priceBook(id) gives the real prices known for a store.
+export function compareStores(s, priceBook, meals = null, random = Math.random) {
+  const at = (store) => ({ ...s, store, prices: priceBook(store) });
+  const stores = STORES.filter((x) => x.id !== 'other' || s.store === 'other');
+  let weeks = [meals];
+  if (!meals) {
+    const list = slots(s), pools = Object.fromEntries([...new Set(list.map((x) => slotOf(x.meal)))].map((k) => [k, poolFor(s, k)]));
+    // Estimates only differ by price level and pack size, so one normal store and one club store cover the rest.
+    const tryAt = ['walmart', 'walmart', 'walmart', 'costco', 'costco', 'costco', ...stores.filter((x) => Object.keys(priceBook(x.id) || {}).length).map((x) => x.id)];
+    weeks = tryAt.map((id) => search(list, pools, at(id), 0, random));
+    const full = weeks.filter((w) => fillsDays(w, s));
+    if (full.length) weeks = full;
+  }
+  return stores.map((store) => weeks.map((week) => ({ store, week, total: cartFor(week, at(store.id)).total })).reduce((a, b) => (b.total < a.total ? b : a)))
+    .sort((a, b) => a.total - b.total);
+}

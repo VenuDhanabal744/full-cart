@@ -13,6 +13,10 @@ Try it: https://venudhanabal744.github.io/full-cart/ (estimated prices only)
 
 The Extras step adds iced coffee, snacks and protein shakes. "My whole day" sizes meals and adds snacks to land within 10% of a daily calorie target (2,000 to start), inside the same budget and food rules. "Work it out for me" sets a protein goal from body weight and only adds a shake on days when food falls short. These are general figures, not medical advice.
 
+## Changing your mind
+
+Once you have a plan, changing any answer takes you straight back to it. "Find the cheapest store" prices your week at every store with your other answers unchanged.
+
 ## Live prices
 
 Kroger, Ralphs, Fred Meyer, King Soopers, Smith's, Fry's, Harris Teeter and QFC share one official price service.

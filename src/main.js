@@ -1,13 +1,13 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, cartFor, swapMeal, slots, serve, fit, poolFor, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, compareStores, cartFor, swapMeal, slots, serve, fit, poolFor, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const app = $('#app');
 const KEY = 'full-cart';
 // mine: prices you corrected, by store. Live store prices are never saved, only fetched.
-const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, plan: null, got: [], mine: {} };
+const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, done: false, plan: null, got: [], mine: {} };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const s = { ...EMPTY, ...read() };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private browsing: the app still works, it just won't remember */ } };
@@ -38,7 +38,8 @@ async function loadPrices() {
 }
 const livePrices = () => (wantsLive() && live?.branch === s.branch.id && live.prices) || null;
 // The answers plus the real prices we know, which is what the planner works from.
-const facts = () => ({ ...s, prices: { ...livePrices(), ...s.mine[s.store] } });
+const priceBook = (id) => ({ ...(id === s.store && livePrices()), ...s.mine[id] });
+const facts = () => ({ ...s, prices: priceBook(s.store) });
 
 function amount(n, unit) {
   const q = Math.round(n * 4) / 4;
@@ -149,9 +150,10 @@ function show() {
   const S = steps(), at = (id) => S.findIndex((x) => x.id === id);
   let n = Math.max(0, at(location.hash.slice(1)));
   const gap = S.findIndex((x) => x.error?.());
-  const reach = Math.min(gap < 0 ? S.length : gap, s.seen);
+  const reach = Math.min(gap < 0 ? S.length : gap, s.done ? S.length - 1 : s.seen);
   n = Math.min(n, reach);
   const step = S[n];
+  if (step.id === 'plan' && !s.done) { s.done = true; save(); } // from now on, changing an answer returns here
   if (location.hash !== `#${step.id}`) history.replaceState(null, '', `#${step.id}`);
   kitchen?.dispose();
   kitchen = null;
@@ -164,7 +166,7 @@ function show() {
   if (step.id === 'plan') plan();
   else {
     app.innerHTML = `<form novalidate><h1>${step.title}</h1>${step.sub ? `<p class="sub">${step.sub}</p>` : ''}${step.view()}
-      <div class="bar"><p class="error" role="alert"></p>${n ? `<a class="back" href="#${S[n - 1].id}">Back</a>` : ''}<button class="go">${step.next || 'Continue'}</button></div></form>`;
+      <div class="bar"><p class="error" role="alert"></p>${n && !s.done ? `<a class="back" href="#${S[n - 1].id}">Back</a>` : ''}<button class="go">${s.done ? 'Update my plan' : step.next || 'Continue'}</button></div></form>`;
     step.mount?.();
   }
   if (lastStep !== step.id) scrollTo(0, 0);
@@ -173,6 +175,8 @@ function show() {
 }
 
 // --- the plan
+const COMPARE = '<button type="button" class="quiet" data-compare>Find the cheapest store</button>';
+let compared = [];
 const currentMeals = () => {
   const list = slots(s);
   if (s.plan?.length !== list.length) return null;
@@ -221,9 +225,11 @@ function plan() {
       <p class="sub">${tally3} for ${people(s.people)} from <span translate="no">${storeName()}</span>.</p>
       <div class="spend ${left < 0 ? 'over' : ''}"><p><b>${money(cart.total)}</b> of ${money(s.budget)}</p><meter min="0" max="${s.budget}" value="${Math.min(cart.total, s.budget)}" aria-label="Budget used"></meter><p>${left < 0 ? `${money(-left)} over budget` : `${money(left)} left`}</p></div>
       ${left < 0 ? '<p class="note">Prices changed, so this week no longer fits. Your meals are still here if you want to keep them.</p><button type="button" class="go" data-shuffle>Rebuild under budget</button>' : ''}
+      <p class="rules"><b>Change:</b> ${steps().slice(0, -1).map((x) => `<a href="#${x.id}">${x.nav.toLowerCase()}</a>`).join(', ')}</p>
       ${rules.length ? `<p class="rules"><b>Every meal follows:</b> ${rules.join(', ')}</p>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
-      ${left < 0 ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}</div>
+      ${left < 0 ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
+      ${COMPARE}</div>
     <div class="tabs" role="group" aria-label="Show"><button type="button" data-tab="week" aria-pressed="${tab === 'week'}">Meals</button><button type="button" data-tab="list" aria-pressed="${tab === 'list'}">Grocery list</button></div>
     <div class="week">${days.map((d) => `<section><h2>${d}<small>${Math.round(dayTotal(meals, d, 'kcal')).toLocaleString('en-US')} calories, <br>${Math.round(dayTotal(meals, d, 'protein'))} g protein</small></h2><ul>${meals.map((m, i) => (m.day !== d || !m.portion ? '' : `
       <li class="${isExtra(m) ? 'extra' : ''}"><button type="button" class="meal" data-open="${i}">${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${m.recipe.min} min, ${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></button>
@@ -247,7 +253,7 @@ const tally = () => { const all = document.querySelectorAll('[name=got]'); $('.t
 function stuck(out) {
   cheapestWeek = out.week;
   const ways = out.cheapest
-    ? [out.cheapest <= 1000 && `<button type="button" class="go" data-fix="budget" data-value="${out.cheapest}">Raise budget to ${money(out.cheapest, false)}</button>`, '<a class="quiet" href="#days">Cook fewer days</a>', (s.full || +s.coffee || +s.snacks || s.shakes !== '0') && '<a class="quiet" href="#extras">Change extras</a>', '<a class="quiet" href="#store">Change store</a>']
+    ? [out.cheapest <= 1000 && `<button type="button" class="go" data-fix="budget" data-value="${out.cheapest}">Raise budget to ${money(out.cheapest, false)}</button>`, '<a class="quiet" href="#days">Cook fewer days</a>', (s.full || +s.coffee || +s.snacks || s.shakes !== '0') && '<a class="quiet" href="#extras">Change extras</a>', '<a class="quiet" href="#store">Change store</a>', COMPARE]
     : [...out.drop.map((p) => `<button type="button" class="go" data-fix="prefs" data-value="${p}">Drop “${prefName(p)}”</button>`),
       out.loosen.tools && '<a class="quiet" href="#kitchen">Add more tools</a>', out.loosen.dislikes && '<a class="quiet" href="#dislikes">Allow more ingredients</a>', '<a class="quiet" href="#prefs">Edit preferences</a>'];
   app.innerHTML = `<div class="wait"><h1>${out.cheapest ? `${money(s.budget, false)} won’t cover this week` : `No ${out.empty} fits everything you picked`}</h1>
@@ -265,6 +271,29 @@ function recipe(i) {
     <h3>For ${people(s.people)}</h3><ul>${r.items.map((x) => `<li>${amount(x.amt * portion * s.people, x.unit)} ${x.name.toLowerCase()}</li>`).join('')}</ul>
     <h3>Method</h3><ol><li>${r.prep}</li><li>${r.how[r.method]}</li><li>${r.end}</li></ol>`;
   $('#recipe').showModal();
+}
+
+function compare() {
+  const meals = currentMeals();
+  compared = compareStores(s, priceBook, meals);
+  const now = compared.find((x) => x.store.id === s.store), best = compared[0];
+  // The comparison looks harder than the first try did, so pass on a lower figure for this store.
+  if (!meals && now.total > s.budget && now.total < cartFor(cheapestWeek, facts()).total) stuck({ cheapest: Math.ceil(now.total / 5) * 5, week: now.week });
+  const gap = (x) => { const d = Math.ceil(now.total) - Math.ceil(x.total); return x === now ? 'your store now' : d ? `${money(Math.abs(d), false)} ${d > 0 ? 'less' : 'more'}` : 'about the same'; };
+  $('#stores').innerHTML = `${shut}<h2 id="stores-name">${best === now ? `${storeName()} is already your cheapest` : `${best.store.name} is your cheapest`}</h2>
+    <p class="sub">${meals ? 'The same meals, priced at each store.' : `The cheapest week at each store. ${best.total > s.budget ? 'None of them fit' : `${compared.filter((x) => x.total <= s.budget).length} fit`} your ${money(s.budget, false)} budget.`} All your other answers stay as they are.</p>
+    <ol class="compare">${compared.map((x) => `<li><button type="button" data-pick="${x.store.id}" ${x === now ? 'aria-current="true"' : ''}><span><b translate="no">${x.store.name}</b><small>${gap(x)}${x.store.bulk ? ', needs a membership' : ''}</small></span><span><b>${money(Math.ceil(x.total), false)}</b><small>${x.total <= s.budget ? 'in budget' : 'over budget'}</small></span></button></li>`).join('')}</ol>
+    <p class="fine">Based on each chain’s typical prices${Object.values(s.mine).some((m) => Object.keys(m).length) ? ' and the prices you corrected' : ''}, so treat these as estimates. Some of these stores may not be near you.</p>`;
+  $('#stores').showModal();
+}
+function pickStore(id) {
+  const { week, total } = compared.find((x) => x.store.id === id), same = currentMeals();
+  $('#stores').close();
+  if (id === s.store && same) return;
+  answer({ store: id, branch: null });
+  if (total <= s.budget) keep(same || makePlan(facts()).meals || week);
+  if (location.hash === '#plan') show();
+  say(`Now shopping at ${storeName()}.`);
 }
 
 function editPrice(id) {
@@ -311,7 +340,7 @@ document.addEventListener('submit', (e) => {
   if (problem) { $('.error').textContent = problem; ([...app.querySelectorAll('input:invalid')].find((x) => x.offsetParent) || $('input', app)).focus(); return; }
   s.seen = Math.max(s.seen, n + 1);
   save();
-  location.hash = S[n + 1].id;
+  location.hash = s.done ? 'plan' : S[n + 1].id; // show() stops at any step that still needs an answer
 });
 
 document.addEventListener('input', (e) => {
@@ -362,6 +391,8 @@ document.addEventListener('click', (e) => {
   if ('alldays' in d) { answer({ days: [...DAYS] }); for (const x of document.querySelectorAll('[name=days]')) x.checked = true; }
   if (d.open) recipe(+d.open);
   if (d.price) editPrice(d.price);
+  if ('compare' in d) compare();
+  if (d.pick) pickStore(d.pick);
   if ('forget' in d) setMine(b.form.dataset.id, null);
   if ('retry' in d) { live = null; plan(); }
   if ('shuffle' in d) { s.plan = null; plan(); say('New week ready.'); $('[data-shuffle]')?.focus(); }
