@@ -209,6 +209,8 @@ dialog form[method=dialog] { position: sticky; top: 0; height: 0; text-align: ri
 #price label { display: block; margin-top: 14px; }
 .dollar { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; font-size: 1.3rem; } .dollar input { width: 7em; }
 
+footer { padding: 12px var(--gutter) max(12px, env(safe-area-inset-bottom)); text-align: center; font-size: .75rem; color: #72746e; }
+
 #say { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50%; z-index: 9; width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 10px; background: var(--ink); color: #fff; }
 #say:empty { padding: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

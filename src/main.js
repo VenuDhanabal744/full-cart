@@ -185,7 +185,8 @@ const currentMeals = () => {
 };
 const keep = (meals) => { s.plan = meals.map((m) => m.recipe.id); s.got = []; save(); };
 
-function plan() {
+// avoid: recipes from the week being replaced, so a shuffle brings different food.
+function plan(avoid = []) {
   if (wantsLive() && live?.branch !== s.branch.id) {
     app.innerHTML = `<div class="wait" role="status"><h1>Getting today’s prices</h1><p class="sub">Checking the shelves at ${esc(s.branch.name)}…</p><progress></progress></div>`;
     loadPrices().then(() => { if (location.hash === '#plan') plan(); });
@@ -193,7 +194,7 @@ function plan() {
   }
   let meals = currentMeals();
   if (!meals) {
-    const out = makePlan(facts());
+    const out = makePlan(facts(), Math.random, avoid);
     if (!out.meals) return stuck(out);
     meals = out.meals;
     keep(meals);
@@ -395,7 +396,7 @@ document.addEventListener('click', (e) => {
   if (d.pick) pickStore(d.pick);
   if ('forget' in d) setMine(b.form.dataset.id, null);
   if ('retry' in d) { live = null; plan(); }
-  if ('shuffle' in d) { s.plan = null; plan(); say('New week ready.'); $('[data-shuffle]')?.focus(); }
+  if ('shuffle' in d) { const old = s.plan; s.plan = null; plan(old); say('New week ready.'); $('[data-shuffle]')?.focus(); }
   if (d.swap) {
     const next = swapMeal(currentMeals(), +d.swap, facts());
     if (!next) return say('No other meal fits your rules and budget here.');

@@ -29,4 +29,4 @@ The keys stay in the small server in `server/`, never in the browser. Kroger's t
 
 Other chains don't offer a public price service, so their prices are estimates. Tap any price on the grocery list to correct it, and the app remembers it for that store.
 
-Recipes, estimates, stores and dietary rules are in `src/data.js`. What counts as a match for each ingredient is in `server/find.js`. Store logos are in `public/logos/` and belong to their companies.
+The version in the footer comes from `package.json`: raise it with each release. Recipes, estimates, stores and dietary rules are in `src/data.js`. What counts as a match for each ingredient is in `server/find.js`. Store logos are in `public/logos/` and belong to their companies.

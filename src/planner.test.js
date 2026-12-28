@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePlan, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
+import { makePlan, STYLE, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
 import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
@@ -119,4 +119,21 @@ test('comparing stores ranks them by what you would pay, with your own prices co
   for (const r of compareStores(base, none, meals)) assert.equal(r.total, cartFor(meals, { ...base, store: r.store.id }).total);
   const cheap = Object.fromEntries(cartFor(meals, base).lines.map((l) => [l.id, { price: 0.01, per: l.per, pack: l.pack, mine: true }]));
   assert.equal(compareStores(base, (id) => (id === 'publix' ? cheap : {}), meals)[0].store.id, 'publix');
+});
+
+test('a bigger budget buys different food, and a shuffle brings a new week', () => {
+  const at = (budget, avoid) => { const s = { ...base, budget }; const { meals } = makePlan(s, Math.random, avoid); return { ids: meals.map((m) => m.recipe.id), total: cartFor(meals, s).total }; };
+  const avg = (budget) => [1, 2, 3, 4, 5].reduce((t) => t + at(budget).total / 5, 0);
+  assert.ok(avg(120) > avg(45) * 1.4);
+  const first = at(65).ids, next = at(65, first).ids;
+  assert.ok(next.filter((id) => first.includes(id)).length <= 1);
+  for (let k = 0; k < 10; k++) assert.ok(new Set(at(40).ids).size >= 3, 'a tight budget still gets some variety');
+  // Five dinners should not be five curries: over ten weeks, no style averages near half the dinners.
+  let most = 0;
+  for (let k = 0; k < 10; k++) {
+    const n = {};
+    for (const m of makePlan(base).meals) for (const i of m.recipe.items) if (STYLE.has(i.id)) n[i.id] = (n[i.id] || 0) + 1;
+    most += Math.max(...Object.values(n)) / 10;
+  }
+  assert.ok(most < 2.3, `most alike: ${most}`);
 });

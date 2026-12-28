@@ -101,6 +101,37 @@ pea; plant protein powder; (plant|pea).*protein|protein.*(plant|pea); bar|drink|
 popcorn; popcorn kernels; popcorn; microwave|butter|kettle|caramel|cheddar|popped; 
 ricecake; lightly salted rice cakes; rice cakes?; chocolate|caramel|cheddar|apple|mini|korean; 
 string; mozzarella string cheese 12 ct; string cheese; plant|vegan|light; 
+sausage; mild italian sausage 1 lb; italian sausage; turkey|chicken|plant|cooked|pizza|pepper; 
+bacon; bacon 12 oz; bacon; turkey|bits|crumble|canadian|plant|beef|jerky|dressing|cooked; 
+groundpork; ground pork; ground pork; sausage|patt|cooked; 
+chuck; boneless beef chuck roast; chuck.*roast|roast.*chuck; ground|cooked|patt; 
+lamb; ground lamb; ground lamb; patt|cooked; 
+cod; frozen cod fillets; \bcod\b; bread|batter|crust|black|oil|stick; 
+smoked; smoked salmon 4 oz; smoked.*salmon|lox; canned|spread|jerky|pouch; 
+scallops; frozen sea scallops; scallops?; bread|bacon|potato|imitation|squash; 
+creamcheese; cream cheese brick 8 oz; cream cheese; plant|vegan|strawberry|chive|whipped|bagel|frosting|cake; 
+ricotta; whole milk ricotta 15 oz; ricotta; ravioli|plant|vegan|salata|shell; 
+bagel; plain bagels 6 ct; bagels?; mini|chip|bites|blueberry|cinnamon|thin|gluten|seasoning; 21
+bun; hamburger buns 8 ct; (hamburger|burger) buns?; hot dog|gluten|slider|brioche; 13
+naan; naan bread; \bnaan\b; mini|garlic|pizza|chip|cracker; 17
+couscous; plain couscous 10 oz; couscous; pearl|israeli|garlic|pine nut|chicken|curry|parmesan|cauliflower; 
+gnocchi; potato gnocchi 16 oz; gnocchi; cauliflower|gluten|sauce|spinach|cheese; 
+granola; honey almond granola 12 oz; granola; bar|bites|yogurt|gluten; 
+kale; fresh kale; \bkale\b; chip|salad|frozen|juice|smoothie; 8
+eggplant; eggplant; eggplants?; parm|frozen|dip|bread|baby|japanese; 18
+asparagus; fresh asparagus; asparagus; frozen|canned|white|spears cut; 16
+ginger; fresh ginger root; ginger; ale|ground|beer|bread|snap|tea|candied|pickled|minced|shot|paste|juice; 3
+mango; fresh mango; \bmango(es)?\b; juice|frozen|dried|salsa|chutney|sorbet|nectar|sliced|drink|chunks; 12
+kimchi; napa cabbage kimchi 14 oz; kimchi; ramen|noodle|rice|dumpling|sauce; 
+pineapple; frozen pineapple chunks; pineapple; juice|canned|dried|cottage|upside|salsa|drink; 
+edamame; frozen shelled edamame; edamame; pods?|dry|roasted|crunchy|salad|pasta; 
+whitebeans; low sodium cannellini beans; (cannellini|great northern|white|navy) beans?; dry|dried|chili|seasoned; 
+olives; pitted kalamata olives; kalamata; oil|bread|hummus|spread|tapenade; 
+pesto; basil pesto sauce 6.5 oz; pesto; pasta|chicken|pizza|red|sun.dried|hummus; 
+bbq; barbecue sauce 18 oz; (bbq|barbecue) sauce; chicken|pork|beans; 
+gochujang; gochujang korean chili paste; gochujang; noodle|ramen|mayo|chip; 
+miso; white miso paste; miso; ramen|broth|dressing|noodle; 
+tahini; tahini; tahini; dressing|hummus|cookie|halva; 
 `;
 const words = (s) => (s ? new RegExp(s, 'i') : null);
 export const FIND = Object.fromEntries(RAW.trim().split('\n').map((line) => {

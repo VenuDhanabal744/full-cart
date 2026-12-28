@@ -11,6 +11,8 @@ export const isExtra = (m) => 'csp'.includes(slotOf(m.meal));
 const HAVE = { powder: ['whey', 'pea'], coffee: ['coffee'] }; // things you can say you already own
 const PORTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const MOST_SNACKS = 4;
+// What makes two dishes feel alike even under different names.
+export const STYLE = new Set(['curry', 'chili', 'pasta', 'gfpasta', 'noodles', 'gnocchi', 'rice', 'couscous', 'tortilla', 'corntort', 'pita', 'bun', 'bread', 'oats', 'pesto', 'marinara', 'gochujang', 'miso', 'tahini', 'cocomilk']);
 export const proteinGoal = (s) => (s.shakes === 'auto' ? Math.round((s.weight / 2.2046) * s.active / 5) * 5 : 0);
 
 // Returns the recipe fitted to these answers (stand-ins applied, toppings dropped), or null if it cannot fit.
@@ -142,14 +144,17 @@ export function cartFor(meals, s) {
   return { lines, subtotal, cushion, total: subtotal + cushion };
 }
 
-// Simulated annealing over which recipe fills each slot. weight.variety = 0 looks only for the cheapest week.
-function search(list, pools, s, variety, random) {
+// Simulated annealing over which recipe fills each slot. variety = 0 looks only for the cheapest week.
+// start: recipes to begin from. avoid: ids of recipes just seen, used again only when little else fits.
+function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
   const onShelf = shelf(s);
   const ids = Object.keys(FOOD);
   const at = Object.fromEntries(ids.map((id, i) => [id, i]));
   const info = ids.map((id) => onShelf(FOOD[id]));
   const small = new Set(RECIPES.filter((r) => 'csp'.includes(r.slot)).map((r) => r.id));
   const spicy = s.prefs.includes('spicy');
+  // A fresh taste for each search, so equally good weeks don't always settle on the same dishes.
+  const mood = Object.fromEntries(RECIPES.map((r) => [r.id, random() * 9 + (avoid.includes(r.id) ? 9 : 0)]));
   const need = new Float64Array(ids.length);
   const groups = byDay(list), dayOf = list.map((_, i) => groups.findIndex((g) => g.includes(i)));
   const goal = proteinGoal(s);
@@ -163,39 +168,44 @@ function search(list, pools, s, variety, random) {
   };
   const score = (picks) => {
     need.fill(0);
-    const times = {}, mains = {};
+    const times = {}, mains = {}, styles = {};
     let fun = 0, extras = 0;
     const missed = misses.reduce((a, b) => a + b, 0);
     picks.forEach((r, i) => {
       if (!portions[i]) return;
       for (const it of r.items) need[at[it.id]] += it.amt * portions[i] * s.people;
-      if (isExtra(list[i])) { times[r.id] = (times[r.id] || 0) + 1; extras += times[r.id] - 1; return; }
+      if (isExtra(list[i])) { times[r.id] = (times[r.id] || 0) + 1; extras += times[r.id] - 1; fun += mood[r.id] / 5; return; }
       times[r.id] = (times[r.id] || 0) + 1;
+      fun += mood[r.id];
       mains[r.items[0].id] = (mains[r.items[0].id] || 0) + 1;
+      for (const it of r.items) if (STYLE.has(it.id)) styles[it.id] = (styles[it.id] || 0) + 1;
       if (i && picks[i - 1].id === r.id) fun += 6;
       if (spicy && !r.flags.includes('h')) fun += 3;
     });
     fun += extras * 0.8;
-    for (const k in times) if (!small.has(k)) fun += 7 * (times[k] - 1) ** 1.5;
+    for (const k in times) if (!small.has(k)) fun += 12 * (times[k] - 1) ** 1.5;
     for (const k in mains) fun += 1.5 * (mains[k] - 1);
-    let cost = 0;
-    for (let i = 0; i < need.length; i++) if (need[i]) cost += packs(need[i], info[i].per) * info[i].price;
+    for (const k in styles) fun += 4 * (styles[k] - 1);
+    let cost = 0, eaten = 0; // eaten: the share of each pack that ends up on a plate
+    for (let i = 0; i < need.length; i++) if (need[i]) { cost += packs(need[i], info[i].per) * info[i].price; eaten += need[i] / info[i].per * info[i].price; }
     cost *= 1 + CUSHION;
     const over = Math.max(0, cost - s.budget);
-    return missed + (variety ? fun + cost * 0.05 + (over ? 60 + over * 10 : 0) : cost);
+    // Money left over should buy better food, not leftovers: reward what gets eaten, up to most of the budget.
+    const unspent = Math.max(0, s.budget * 0.85 - eaten) / s.budget;
+    return missed + (variety ? fun + unspent * 100 + (cost - eaten) * 0.05 + (over ? 60 + over * 10 : 0) : cost);
   };
   const pick = (a) => a[Math.floor(random() * a.length)];
-  const cur = list.map((x) => pick(pools[slotOf(x.meal)]));
+  const cur = start ? [...start] : list.map((x) => pick(pools[slotOf(x.meal)]));
   groups.forEach((_, d) => planDay(d, cur));
   let now = score(cur), best = [...cur], bestScore = now;
-  const N = 7000 + Math.max(0, list.length - 21) * 150;
+  const N = (7000 + Math.max(0, list.length - 21) * 150) * (variety ? 1 : 1.6);
   for (let n = 0; n < N; n++) {
     const i = Math.floor(random() * cur.length), old = cur[i];
     cur[i] = pick(pools[slotOf(list[i].meal)]);
     const d = dayOf[i], was = groups[d].map((k) => portions[k]), miss = misses[d];
     planDay(d, cur);
     const next = score(cur);
-    if (next <= now || random() < Math.exp((now - next) / ((variety ? 8 : 3) * (1 - n / N) + 0.01))) {
+    if (next <= now || random() < Math.exp((now - next) / ((start ? 2 : variety ? 8 : 3) * (1 - n / N) + 0.01))) {
       now = next;
       if (now < bestScore) { bestScore = now; best = [...cur]; }
     } else {
@@ -208,7 +218,7 @@ function search(list, pools, s, variety, random) {
 }
 
 // → { meals } | { empty: 'Breakfast' | 'Lunch or dinner', drop: [pref ids], loosen: { tools, dislikes } } | { cheapest: dollars, week: meals at that price }
-export function makePlan(s, random = Math.random) {
+export function makePlan(s, random = Math.random, avoid = []) {
   const list = slots(s);
   const pools = {};
   for (const slot of new Set(list.map((x) => slotOf(x.meal)))) {
@@ -222,9 +232,23 @@ export function makePlan(s, random = Math.random) {
       };
     }
   }
-  for (const variety of [1, 1, 0, 0]) {
-    const meals = search(list, pools, s, variety, random);
-    if (cartFor(meals, s).total <= s.budget && fillsDays(meals, s)) return { meals };
+  const fits = (meals) => cartFor(meals, s).total <= s.budget && fillsDays(meals, s);
+  const distinct = (meals) => new Set(meals.map((m) => m.recipe.id)).size;
+  // The most varied of three weeks that fit, or null. Luck plays a part in each search.
+  const varied = (start) => {
+    let best = null;
+    for (let k = 0; k < 3 && !(best && distinct(best) === list.length); k++) {
+      const meals = search(list, pools, s, 1, random, { avoid, start });
+      if (fits(meals) && (!best || distinct(meals) > distinct(best))) best = meals;
+    }
+    return best;
+  };
+  const meals = varied();
+  if (meals) return { meals };
+  for (let k = 0; k < 2; k++) {
+    const cheap = search(list, pools, s, 0, random);
+    // Tight budget: start from the cheapest week and swap in as much variety as the money allows.
+    if (fits(cheap)) return { meals: varied(cheap.map((m) => m.recipe)) || cheap };
   }
   const tries = [0, 0, 0].map(() => search(list, pools, s, 0, random));
   const cost = (meals) => cartFor(meals, s).total;
