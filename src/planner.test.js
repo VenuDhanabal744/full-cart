@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePlan, STYLE, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
+import { makePlan, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
 import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
@@ -136,4 +136,11 @@ test('a bigger budget buys different food, and a shuffle brings a new week', () 
     most += Math.max(...Object.values(n)) / 10;
   }
   assert.ok(most < 2.3, `most alike: ${most}`);
+});
+
+test('the copied menu has the store, budget and every dish that is eaten', () => {
+  const meal = (day, what, name, portion = 1) => ({ day, meal: what, portion, recipe: { name } });
+  const { text, html } = menuFor([meal('Monday', 'Dinner', 'Turkey chili'), meal('Monday', 'Snack', 'Walnuts', 0), meal('Friday', 'Lunch', 'Minestrone')], { store: 'Stop & Shop', budget: '$65', total: '$62.37', people: '2 people' });
+  assert.equal(text, 'Weekly menu\n\nStore: Stop & Shop\nBudget: $65 (about $62.37 planned)\nFor: 2 people\n\nMonday\nDinner: Turkey chili\n\nFriday\nLunch: Minestrone');
+  assert.ok(html.includes('<b>Store: Stop &amp; Shop</b>') && html.includes('<br>Dinner: Turkey chili<br>'));
 });

@@ -1,6 +1,6 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, compareStores, cartFor, swapMeal, slots, serve, fit, poolFor, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -230,7 +230,8 @@ function plan(avoid = []) {
       ${rules.length ? `<p class="rules"><b>Every meal follows:</b> ${rules.join(', ')}</p>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
       ${left < 0 ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
-      ${COMPARE}</div>
+      ${COMPARE}
+      <button type="button" class="quiet" data-copy>Copy menu</button></div>
     <div class="tabs" role="group" aria-label="Show"><button type="button" data-tab="week" aria-pressed="${tab === 'week'}">Meals</button><button type="button" data-tab="list" aria-pressed="${tab === 'list'}">Grocery list</button></div>
     <div class="week">${days.map((d) => `<section><h2>${d}<small>${Math.round(dayTotal(meals, d, 'kcal')).toLocaleString('en-US')} calories, <br>${Math.round(dayTotal(meals, d, 'protein'))} g protein</small></h2><ul>${meals.map((m, i) => (m.day !== d || !m.portion ? '' : `
       <li class="${isExtra(m) ? 'extra' : ''}"><button type="button" class="meal" data-open="${i}">${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${m.recipe.min} min, ${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></button>
@@ -295,6 +296,19 @@ function pickStore(id) {
   if (total <= s.budget) keep(same || makePlan(facts()).meals || week);
   if (location.hash === '#plan') show();
   say(`Now shopping at ${storeName()}.`);
+}
+
+async function copyMenu() {
+  const meals = currentMeals();
+  const { text, html } = menuFor(meals, { store: store().name, budget: money(s.budget, false), total: money(cartFor(meals, facts()).total), people: people(s.people) });
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+    say('Menu copied. Paste it anywhere.');
+  } catch { // some browsers block copying, so show the text to copy by hand
+    $('#menu').innerHTML = `${shut}<h2 id="menu-name">Copy your menu</h2><p class="sub">Your browser blocked automatic copying. The text is selected, so copy it from here.</p><textarea readonly rows="14" aria-labelledby="menu-name">${esc(text)}</textarea>`;
+    $('#menu').showModal();
+    $('#menu textarea').select();
+  }
 }
 
 function editPrice(id) {
@@ -393,6 +407,7 @@ document.addEventListener('click', (e) => {
   if (d.open) recipe(+d.open);
   if (d.price) editPrice(d.price);
   if ('compare' in d) compare();
+  if ('copy' in d) copyMenu();
   if (d.pick) pickStore(d.pick);
   if ('forget' in d) setMine(b.form.dataset.id, null);
   if ('retry' in d) { live = null; plan(); }

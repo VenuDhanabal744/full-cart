@@ -260,6 +260,17 @@ export function makePlan(s, random = Math.random, avoid = []) {
   return { cheapest: Math.ceil(cost(week) / 5) * 5, week };
 }
 
+// The week as something to paste: plain text for messages, and the same with bold headings for notes, email and documents.
+export function menuFor(meals, { store, budget, total, people }) {
+  const eaten = meals.filter((m) => m.portion);
+  const lines = [['Weekly menu', 1], [''], [`Store: ${store}`, 1], [`Budget: ${budget} (about ${total} planned)`, 1], [`For: ${people}`]];
+  for (const day of new Set(eaten.map((m) => m.day))) {
+    lines.push([''], [day, 1], ...eaten.filter((m) => m.day === day).map((m) => [`${m.meal}: ${m.recipe.name}`]));
+  }
+  const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return { text: lines.map(([x]) => x).join('\n'), html: lines.map(([x, bold]) => (bold ? `<b>${esc(x)}</b>` : esc(x))).join('<br>') };
+}
+
 // Another recipe for one slot that keeps the week under budget, or null.
 export function swapMeal(meals, index, s, random = Math.random) {
   const cur = meals[index];
