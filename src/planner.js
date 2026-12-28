@@ -5,8 +5,8 @@ const CERTIFIED = 1.3; // halal and kosher certified meat costs roughly 30% more
 const PREF = Object.fromEntries(PREFS.flatMap((g) => g.items).map((p) => [p.id, p]));
 export const prefName = (id) => PREF[id].name;
 
-const SLOT = { Breakfast: 'b', Coffee: 'c', Snack: 's', Shake: 'p' };
-const slotOf = (meal) => SLOT[meal] || 'm';
+const SLOT = { Breakfast: 'b', Lunch: 'l', Dinner: 'd', Coffee: 'c', Snack: 's', Shake: 'p' };
+const slotOf = (meal) => SLOT[meal];
 export const isExtra = (m) => 'csp'.includes(slotOf(m.meal));
 const HAVE = { powder: ['whey', 'pea'], coffee: ['coffee'] }; // things you can say you already own
 const PORTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -53,7 +53,15 @@ export function fit(recipe, { prefs, tools, dislikes }) {
   return { ...recipe, items, nutrition, method, lo, hi: tooBig < 0 ? 2 : PORTIONS[tooBig - 1] };
 }
 
-export const poolFor = (s, slot) => RECIPES.filter((r) => r.slot === slot).map((r) => fit(r, s)).filter(Boolean);
+// Every dish served at a meal comes through here, so this is what keeps breakfast off the dinner table.
+export function poolFor(s, slot) {
+  const from = (kinds) => RECIPES.filter((r) => kinds.includes(r.slot)).map((r) => fit(r, s)).filter(Boolean);
+  if (slot !== 'l' && slot !== 'd') return from(slot);
+  const proper = from(slot + 'm');
+  // Strict food rules or no tools can leave almost nothing. Then lunch and dinner share dishes, but never with breakfast.
+  return proper.length < 3 ? from('lmd') : proper;
+}
+export const belongs = (m, s) => poolFor(s, slotOf(m.meal)).some((r) => r.id === m.recipe.id);
 // Everything to fill, in the order you would eat it. Spare ones are only used when a day comes up short.
 export function slots(s) {
   const some = (slot, n) => (n && poolFor(s, slot).length ? n : 0);
@@ -217,7 +225,7 @@ function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
   return serve(list.map((x, i) => ({ ...x, recipe: best[i] })), s);
 }
 
-// → { meals } | { empty: 'Breakfast' | 'Lunch or dinner', drop: [pref ids], loosen: { tools, dislikes } } | { cheapest: dollars, week: meals at that price }
+// → { meals } | { empty: 'breakfast' | 'lunch' | 'dinner', drop: [pref ids], loosen: { tools, dislikes } } | { cheapest: dollars, week: meals at that price }
 export function makePlan(s, random = Math.random, avoid = []) {
   const list = slots(s);
   const pools = {};
@@ -226,7 +234,7 @@ export function makePlan(s, random = Math.random, avoid = []) {
     if (!pools[slot].length) {
       const works = (change) => poolFor({ ...s, ...change }, slot).length > 0;
       return {
-        empty: slot === 'b' ? 'breakfast' : 'lunch or dinner',
+        empty: Object.keys(SLOT).find((meal) => SLOT[meal] === slot).toLowerCase(),
         drop: s.prefs.filter((p) => works({ prefs: s.prefs.filter((q) => q !== p) })),
         loosen: { tools: works({ tools: ['stove', 'pan', 'pot', 'oven', 'sheet', 'microwave'] }), dislikes: s.dislikes.length > 0 && works({ dislikes: [] }) },
       };

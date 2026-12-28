@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePlan, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, slots, dayTotal, proteinGoal } from './planner.js';
+import { makePlan, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
 import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
@@ -46,14 +46,14 @@ test('the default $65 for two works, and swaps stay under budget', () => {
 });
 
 test('kosher never mixes meat with dairy or fish', () => {
-  for (const r of poolFor({ ...base, prefs: ['kosher'] }, 'm')) {
+  for (const r of poolFor({ ...base, prefs: ['kosher'] }, 'd')) {
     const has = (t) => r.items.some((i) => i.tags.has(t));
     assert.ok(!(has('meat') && (has('dairy') || has('fish'))), r.name);
   }
 });
 
 test('no tools still leaves no-cook meals', () => {
-  for (const slot of ['b', 'm']) assert.ok(poolFor({ ...base, tools: [] }, slot).length > 2);
+  for (const slot of ['b', 'l', 'd']) assert.ok(poolFor({ ...base, tools: [] }, slot).length > 2);
 });
 
 test('impossible asks explain themselves instead of breaking a rule', () => {
@@ -62,7 +62,7 @@ test('impossible asks explain themselves instead of breaking a rule', () => {
   assert.equal(broke.week.length, 21);
   assert.ok(cartFor(broke.week, { ...base, people: 8 }).total <= broke.cheapest, 'the suggested budget covers the suggested week');
   const clash = makePlan({ ...base, prefs: ['vegan', 'whole30', 'highprotein'] });
-  assert.equal(clash.empty, 'lunch or dinner');
+  assert.equal(clash.empty, 'dinner');
   assert.ok(clash.drop.length);
 });
 
@@ -143,4 +143,27 @@ test('the copied menu has the store, budget and every dish that is eaten', () =>
   const { text, html } = menuFor([meal('Monday', 'Dinner', 'Turkey chili'), meal('Monday', 'Snack', 'Walnuts', 0), meal('Friday', 'Lunch', 'Minestrone')], { store: 'Stop & Shop', budget: '$65', total: '$62.37', people: '2 people' });
   assert.equal(text, 'Weekly menu\n\nStore: Stop & Shop\nBudget: $65 (about $62.37 planned)\nFor: 2 people\n\nMonday\nDinner: Turkey chili\n\nFriday\nLunch: Minestrone');
   assert.ok(html.includes('<b>Store: Stop &amp; Shop</b>') && html.includes('<br>Dinner: Turkey chili<br>'));
+});
+
+test('dishes only show up at meals they belong to', () => {
+  const where = Object.fromEntries(RECIPES.map((r) => [r.id, r.slot]));
+  const allowed = { Breakfast: 'b', Lunch: 'lm', Dinner: 'dm' };
+  for (const r of RECIPES) {
+    assert.ok('bldmcsp'.includes(r.slot) && r.slot.length === 1, `${r.name} needs a meal`);
+    // Catches a new breakfast dish filed under the wrong meal.
+    if ('dm'.includes(r.slot)) assert.doesNotMatch(r.name, /omelet|scrambl|frittata|pancake|waffle|\boat|granola|cereal|porridge|smoothie|parfait|bagel|toast|\bhash|breakfast/i);
+  }
+  for (const budget of [90, 200]) for (const prefs of [[], ['vegetarian'], ['highprotein']]) {
+    const s = { ...base, budget, days: DAYS, meals: MEALS, prefs };
+    let { meals } = makePlan(s);
+    if (!meals) continue;
+    for (let i = 0; i < meals.length; i++) meals = swapMeal(meals, i, s) || meals;
+    for (const m of [...meals, ...makePlan(s).meals]) assert.ok(allowed[m.meal].includes(where[m.recipe.id]), `${m.recipe.name} at ${m.meal}`);
+  }
+  // Even with no tools at all, dinner may borrow from lunch but never from breakfast.
+  for (const p of [null, ...all]) for (const tools of [[], base.tools]) for (const slot of ['l', 'd']) {
+    assert.ok(poolFor({ ...base, tools, prefs: p ? [p.id] : [] }, slot).every((r) => 'lmd'.includes(r.slot)));
+  }
+  const omelette = RECIPES.find((r) => /omelette/.test(r.id));
+  assert.ok(belongs({ meal: 'Breakfast', recipe: omelette }, base) && !belongs({ meal: 'Dinner', recipe: omelette }, base));
 });

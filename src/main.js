@@ -1,6 +1,6 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -193,6 +193,11 @@ function plan(avoid = []) {
     return;
   }
   let meals = currentMeals();
+  // A saved week can predate a change to where a dish belongs. Replace just that dish, or start over if nothing fits.
+  for (let i; meals && (i = meals.findIndex((m) => !belongs(m, s))) >= 0;) {
+    meals = swapMeal(meals, i, facts());
+    if (meals) { s.plan = meals.map((m) => m.recipe.id); save(); }
+  }
   if (!meals) {
     const out = makePlan(facts(), Math.random, avoid);
     if (!out.meals) return stuck(out);
