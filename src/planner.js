@@ -1,0 +1,249 @@
+import { STORES, DAYS, MEALS, PREFS, FOOD, RECIPES, AISLES } from './data.js';
+
+export const CUSHION = 0.05; // held back for tax and price drift
+const CERTIFIED = 1.3; // halal and kosher certified meat costs roughly 30% more
+const PREF = Object.fromEntries(PREFS.flatMap((g) => g.items).map((p) => [p.id, p]));
+export const prefName = (id) => PREF[id].name;
+
+const SLOT = { Breakfast: 'b', Coffee: 'c', Snack: 's', Shake: 'p' };
+const slotOf = (meal) => SLOT[meal] || 'm';
+export const isExtra = (m) => 'csp'.includes(slotOf(m.meal));
+const HAVE = { powder: ['whey', 'pea'], coffee: ['coffee'] }; // things you can say you already own
+const PORTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const MOST_SNACKS = 4;
+export const proteinGoal = (s) => (s.shakes === 'auto' ? Math.round((s.weight / 2.2046) * s.active / 5) * 5 : 0);
+
+// Returns the recipe fitted to these answers (stand-ins applied, toppings dropped), or null if it cannot fit.
+export function fit(recipe, { prefs, tools, dislikes }) {
+  const method = Object.keys(recipe.how).find((m) => !m || m.split('+').every((t) => tools.includes(t)));
+  if (method === undefined) return null;
+
+  const banned = new Set([...dislikes, ...prefs.flatMap((p) => PREF[p].ban || [])]);
+  const allowed = (f) => !banned.has(f.id) && ![...f.tags].some((t) => banned.has(t));
+  const resolve = () => {
+    const items = [];
+    for (const { id, amt, opt } of recipe.ings) {
+      let f = FOOD[id];
+      while (f && !allowed(f)) f = FOOD[f.swap];
+      if (f) items.push({ ...f, amt });
+      else if (!opt) return null;
+    }
+    return items;
+  };
+  let items = resolve();
+  const has = (tag) => items?.some((i) => i.tags.has(tag));
+  if (prefs.includes('kosher') && has('meat')) {
+    if (has('fish')) return null;
+    if (has('dairy')) { banned.add('dairy'); items = resolve(); }
+  }
+  if (!items) return null;
+
+  const nutrition = {};
+  for (const i of items) for (const k in i.nutrition) nutrition[k] = (nutrition[k] || 0) + i.nutrition[k] * i.amt;
+  const passes = (portion) => {
+    const n = Object.fromEntries(Object.entries(nutrition).map(([k, v]) => [k, v * portion]));
+    return prefs.every((p) => !PREF[p].ok || PREF[p].ok(n, recipe, items));
+  };
+  if (!passes(1)) return null;
+  // The smallest and largest helping that still follows every rule.
+  const lo = passes(PORTIONS[0]) ? PORTIONS[0] : 1;
+  const tooBig = PORTIONS.findIndex((p) => p > 1 && !passes(p));
+  return { ...recipe, items, nutrition, method, lo, hi: tooBig < 0 ? 2 : PORTIONS[tooBig - 1] };
+}
+
+export const poolFor = (s, slot) => RECIPES.filter((r) => r.slot === slot).map((r) => fit(r, s)).filter(Boolean);
+// Everything to fill, in the order you would eat it. Spare ones are only used when a day comes up short.
+export function slots(s) {
+  const some = (slot, n) => (n && poolFor(s, slot).length ? n : 0);
+  const coffees = some('c', s.coffee || 0), snacks = some('s', s.snacks || 0);
+  const shakes = some('p', s.shakes === 'auto' ? 2 : +s.shakes || 0);
+  const day = [];
+  const put = (meal, n = 1, spare = false) => { for (let i = 0; i < n; i++) day.push(spare ? { meal, spare } : { meal }); };
+  const eat = (meal) => { if (s.full || s.meals.includes(meal)) put(meal); };
+  eat('Breakfast');
+  put('Coffee', coffees);
+  eat('Lunch');
+  put('Snack', snacks);
+  if (s.full && snacks) put('Snack', MOST_SNACKS - snacks, true);
+  put('Shake', shakes, s.shakes === 'auto');
+  eat('Dinner');
+  return DAYS.filter((d) => s.days.includes(d)).flatMap((d) => day.map((x) => ({ day: d, ...x })));
+}
+
+// How many helpings of each thing one day needs to reach the calorie and protein goals.
+function portionsFor(day, s) {
+  const p = day.map((m) => (m.spare ? 0 : 1));
+  const total = (k) => day.reduce((t, m, i) => t + m.recipe.nutrition[k] * p[i], 0);
+  const fill = () => {
+    if (!s.full) return;
+    day.forEach((m, i) => { if (!isExtra(m)) p[i] = 1; else if (m.meal === 'Snack' && m.spare) p[i] = 0; });
+    let left = s.kcal - total('kcal');
+    for (;;) {
+      const step = left > 0 ? 0.25 : -0.25;
+      let best = -1;
+      day.forEach((m, i) => {
+        const { lo, hi, nutrition } = m.recipe, next = p[i] + step;
+        if (isExtra(m) || next < lo || next > hi || Math.abs(left - step * nutrition.kcal) >= Math.abs(left)) return;
+        if (best < 0 || (p[i] - p[best]) * step < 0) best = i; // even helpings out across the day
+      });
+      if (best < 0) break;
+      p[best] += step;
+      left -= step * day[best].recipe.nutrition.kcal;
+    }
+    day.forEach((m, i) => { const { kcal } = m.recipe.nutrition; if (m.spare && m.meal === 'Snack' && left > kcal / 2) { p[i] = 1; left -= kcal; } });
+  };
+  fill();
+  const goal = proteinGoal(s);
+  day.forEach((m, i) => { if (m.spare && m.meal === 'Shake' && total('protein') < goal) { p[i] = 1; fill(); } });
+  return p;
+}
+const byDay = (list) => { const g = {}; list.forEach((m, i) => { (g[m.day] ||= []).push(i); }); return Object.values(g); };
+export function serve(meals, s) {
+  const out = [...meals];
+  for (const day of byDay(meals)) portionsFor(day.map((i) => meals[i]), s).forEach((portion, k) => { out[day[k]] = { ...meals[day[k]], portion }; });
+  return out;
+}
+export const dayTotal = (meals, day, k) => meals.reduce((t, m) => t + (m.day === day ? m.recipe.nutrition[k] * m.portion : 0), 0);
+// True when every day gets within 10% of the calorie target.
+export const fillsDays = (meals, s) => !s.full || s.days.every((d) => dayTotal(meals, d, 'kcal') >= s.kcal * 0.9);
+
+function shelf(s) {
+  const store = STORES.find((x) => x.id === s.store);
+  const certified = s.prefs.includes('halal') || s.prefs.includes('kosher');
+  const owned = new Set((s.have || []).flatMap((x) => HAVE[x]));
+  return (f) => {
+    if (owned.has(f.id)) return { per: Infinity, price: 0, units: 1, owned: true };
+    // Real prices win: your own corrections, then the store's live ones. Live meat isn't certified, so halal and kosher keep the estimate.
+    const real = s.prices?.[f.id];
+    if (real && (real.mine || !(certified && f.tags.has('meat')))) return { units: 1, ...real };
+    return {
+      // Club stores sell roughly triple packs at about a quarter off.
+      per: f.per * (store.bulk ? 3 : 1),
+      price: Math.round(f.price * store.level * (store.bulk ? 2.25 : 1) * (certified && f.tags.has('meat') ? CERTIFIED : 1) * 100) / 100,
+      units: store.bulk ? 3 : 1,
+      pack: f.pack,
+    };
+  };
+}
+const packs = (need, per) => Math.ceil(need / per - 1e-6);
+
+// The grocery list: whole packs only, because that is what you pay for.
+export function cartFor(meals, s) {
+  const onShelf = shelf(s);
+  const need = new Map();
+  for (const m of meals) for (const i of m.recipe.items) if (m.portion !== 0) need.set(i.id, (need.get(i.id) || 0) + i.amt * (m.portion ?? 1) * s.people);
+  const lines = [...need].map(([id, amt]) => {
+    const at = onShelf(FOOD[id]);
+    const qty = packs(amt, at.per);
+    return { ...FOOD[id], amt, qty, at, cost: qty * at.price };
+  }).filter((l) => !l.at.owned).sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name));
+  const subtotal = lines.reduce((t, l) => t + l.cost, 0);
+  const cushion = subtotal * CUSHION;
+  return { lines, subtotal, cushion, total: subtotal + cushion };
+}
+
+// Simulated annealing over which recipe fills each slot. weight.variety = 0 looks only for the cheapest week.
+function search(list, pools, s, variety, random) {
+  const onShelf = shelf(s);
+  const ids = Object.keys(FOOD);
+  const at = Object.fromEntries(ids.map((id, i) => [id, i]));
+  const info = ids.map((id) => onShelf(FOOD[id]));
+  const small = new Set(RECIPES.filter((r) => 'csp'.includes(r.slot)).map((r) => r.id));
+  const spicy = s.prefs.includes('spicy');
+  const need = new Float64Array(ids.length);
+  const groups = byDay(list), dayOf = list.map((_, i) => groups.findIndex((g) => g.includes(i)));
+  const goal = proteinGoal(s);
+  const portions = list.map(() => 1), misses = groups.map(() => 0);
+  const planDay = (d, picks) => {
+    const day = groups[d].map((i) => ({ ...list[i], recipe: picks[i] }));
+    const p = portionsFor(day, s);
+    const total = (k) => day.reduce((t, m, i) => t + m.recipe.nutrition[k] * p[i], 0);
+    groups[d].forEach((i, k) => { portions[i] = p[k]; });
+    misses[d] = (s.full ? Math.max(0, Math.abs(1 - total('kcal') / s.kcal) - 0.04) * 150 : 0) + (goal ? Math.max(0, 1 - total('protein') / goal) * 25 : 0);
+  };
+  const score = (picks) => {
+    need.fill(0);
+    const times = {}, mains = {};
+    let fun = 0, extras = 0;
+    const missed = misses.reduce((a, b) => a + b, 0);
+    picks.forEach((r, i) => {
+      if (!portions[i]) return;
+      for (const it of r.items) need[at[it.id]] += it.amt * portions[i] * s.people;
+      if (isExtra(list[i])) { times[r.id] = (times[r.id] || 0) + 1; extras += times[r.id] - 1; return; }
+      times[r.id] = (times[r.id] || 0) + 1;
+      mains[r.items[0].id] = (mains[r.items[0].id] || 0) + 1;
+      if (i && picks[i - 1].id === r.id) fun += 6;
+      if (spicy && !r.flags.includes('h')) fun += 3;
+    });
+    fun += extras * 0.8;
+    for (const k in times) if (!small.has(k)) fun += 7 * (times[k] - 1) ** 1.5;
+    for (const k in mains) fun += 1.5 * (mains[k] - 1);
+    let cost = 0;
+    for (let i = 0; i < need.length; i++) if (need[i]) cost += packs(need[i], info[i].per) * info[i].price;
+    cost *= 1 + CUSHION;
+    const over = Math.max(0, cost - s.budget);
+    return missed + (variety ? fun + cost * 0.05 + (over ? 60 + over * 10 : 0) : cost);
+  };
+  const pick = (a) => a[Math.floor(random() * a.length)];
+  const cur = list.map((x) => pick(pools[slotOf(x.meal)]));
+  groups.forEach((_, d) => planDay(d, cur));
+  let now = score(cur), best = [...cur], bestScore = now;
+  const N = 7000 + Math.max(0, list.length - 21) * 150;
+  for (let n = 0; n < N; n++) {
+    const i = Math.floor(random() * cur.length), old = cur[i];
+    cur[i] = pick(pools[slotOf(list[i].meal)]);
+    const d = dayOf[i], was = groups[d].map((k) => portions[k]), miss = misses[d];
+    planDay(d, cur);
+    const next = score(cur);
+    if (next <= now || random() < Math.exp((now - next) / ((variety ? 8 : 3) * (1 - n / N) + 0.01))) {
+      now = next;
+      if (now < bestScore) { bestScore = now; best = [...cur]; }
+    } else {
+      cur[i] = old;
+      groups[d].forEach((k, j) => { portions[k] = was[j]; });
+      misses[d] = miss;
+    }
+  }
+  return serve(list.map((x, i) => ({ ...x, recipe: best[i] })), s);
+}
+
+// → { meals } | { empty: 'Breakfast' | 'Lunch or dinner', drop: [pref ids], loosen: { tools, dislikes } } | { cheapest: dollars, week: meals at that price }
+export function makePlan(s, random = Math.random) {
+  const list = slots(s);
+  const pools = {};
+  for (const slot of new Set(list.map((x) => slotOf(x.meal)))) {
+    pools[slot] = poolFor(s, slot);
+    if (!pools[slot].length) {
+      const works = (change) => poolFor({ ...s, ...change }, slot).length > 0;
+      return {
+        empty: slot === 'b' ? 'breakfast' : 'lunch or dinner',
+        drop: s.prefs.filter((p) => works({ prefs: s.prefs.filter((q) => q !== p) })),
+        loosen: { tools: works({ tools: ['stove', 'pan', 'pot', 'oven', 'sheet', 'microwave'] }), dislikes: s.dislikes.length > 0 && works({ dislikes: [] }) },
+      };
+    }
+  }
+  for (const variety of [1, 1, 0, 0]) {
+    const meals = search(list, pools, s, variety, random);
+    if (cartFor(meals, s).total <= s.budget && fillsDays(meals, s)) return { meals };
+  }
+  const tries = [0, 0, 0].map(() => search(list, pools, s, 0, random));
+  const cost = (meals) => cartFor(meals, s).total;
+  // Weeks that really fill the days come first. If none can, your dietary limits are the reason, and the plan says so.
+  const full = tries.filter((m) => fillsDays(m, s));
+  const week = (full.length ? full : tries).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  if (cost(week) <= s.budget) return { meals: week };
+  // The week comes along because the search is random: running it again at this budget might miss.
+  return { cheapest: Math.ceil(cost(week) / 5) * 5, week };
+}
+
+// Another recipe for one slot that keeps the week under budget, or null.
+export function swapMeal(meals, index, s, random = Math.random) {
+  const cur = meals[index];
+  const fits = poolFor(s, slotOf(cur.meal)).filter((r) => r.id !== cur.recipe.id)
+    .map((recipe) => meals.map((m, i) => (i === index ? { ...m, recipe } : m)))
+    .map((next) => serve(next, s))
+    .filter((next) => next[index].portion && cartFor(next, s).total <= s.budget && (fillsDays(next, s) || !fillsDays(meals, s)));
+  const fresh = fits.filter((next) => !meals.some((m) => m.recipe.id === next[index].recipe.id));
+  const from = fresh.length ? fresh : fits;
+  return from[Math.floor(random() * from.length)] || null;
+}
