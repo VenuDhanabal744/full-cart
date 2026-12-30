@@ -43,9 +43,13 @@ for (const part of [0, 1, 2]) test(`every plan is under budget and has no banned
 test('the default $65 for two works, and swaps stay under budget', () => {
   const { meals } = makePlan(base);
   assert.ok(meals);
-  const next = swapMeal(meals, 0, base);
-  assert.notEqual(next[0].recipe.id, meals[0].recipe.id);
-  assert.ok(cartFor(next, base).total <= 65);
+  // A week that uses nearly all the money can leave one dish with nothing to swap to, but never all of them.
+  const swaps = meals.map((_, i) => [i, swapMeal(meals, i, base)]).filter(([, next]) => next);
+  assert.ok(swaps.length);
+  for (const [i, next] of swaps) {
+    assert.notEqual(next[i].recipe.id, meals[i].recipe.id);
+    assert.ok(cartFor(next, base).total <= 65);
+  }
 });
 
 test('kosher never mixes meat with dairy or fish', () => {
