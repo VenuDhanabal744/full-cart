@@ -285,10 +285,11 @@ export function makePlan(s, random = Math.random, avoid = []) {
   }
   const fits = (meals) => cartFor(meals, s).total <= s.budget && fillsDays(meals, s);
   const distinct = (meals) => new Set(meals.map((m) => m.recipe.id)).size;
-  // The most varied of three weeks that fit, or null. Luck plays a part in each search.
+  // The most varied of several weeks that fit, or null. Luck plays a part in each search, and short weeks are quick to retry.
+  const goes = list.length > 7 ? 3 : 12;
   const varied = (start) => {
     let best = null;
-    for (let k = 0; k < 3 && !(best && distinct(best) === list.length); k++) {
+    for (let k = 0; k < goes && !(best && distinct(best) === list.length); k++) {
       const meals = search(list, pools, s, 1, random, { avoid, start });
       if (fits(meals) && (!best || distinct(meals) > distinct(best))) best = meals;
     }

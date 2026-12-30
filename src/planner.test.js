@@ -235,7 +235,8 @@ test('dishes only show up at meals they belong to', () => {
     let { meals } = makePlan(s);
     if (!meals) continue;
     for (let i = 0; i < meals.length; i++) meals = swapMeal(meals, i, s) || meals;
-    for (const m of [...meals, ...makePlan(s).meals]) assert.ok(allowed[m.meal].includes(where[m.recipe.id]), `${m.recipe.name} at ${m.meal}`);
+    // $90 is right at the edge for some diets, so a second search may rightly find nothing.
+    for (const m of [...meals, ...(makePlan(s).meals || [])]) assert.ok(allowed[m.meal].includes(where[m.recipe.id]), `${m.recipe.name} at ${m.meal}`);
   }
   // Even with no tools at all, dinner may borrow from lunch but never from breakfast.
   for (const p of [null, ...all]) for (const tools of [[], base.tools]) for (const slot of ['l', 'd']) {
