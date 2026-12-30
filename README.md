@@ -23,7 +23,7 @@ Once you have a plan, changing any answer takes you straight back to it. "Find t
 
 Meat and fish are counted in pieces, like 8 chicken thighs, on the list, in recipes and in your kitchen. Packs are sold by weight, so the counts use a typical size (`PIECES` in `src/data.js`), and the pack you buy may hold one more or one fewer.
 
-Stores sell whole packs, so most weeks leave food over. "Finish this week" asks about anything you haven't marked, and next week uses up what's left first. Anything past its rough shelf life isn't counted on until you say it's fine or frozen. It is saved in the browser, so each device keeps its own. Pack sizes for Costco and Sam's Club are typical ones, not live.
+Stores sell whole packs, so most weeks leave food over. "Finish this week" asks about anything you haven't marked, and next week uses up what's left first. The more you have at home, the lower the next week aims to cost. Anything past its rough shelf life isn't counted on until you say it's fine or frozen. It is saved in the browser, so each device keeps its own. Pack sizes for Costco and Sam's Club are typical ones, not live.
 
 ## Recipes
 

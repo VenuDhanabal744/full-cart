@@ -212,6 +212,14 @@ export function cartFor(meals, s) {
   return { lines, home: all.filter((l) => !l.qty), subtotal, cushion, total: subtotal + cushion };
 }
 
+// What the food at home would cost to buy again.
+function stockValue(s) {
+  const onShelf = shelf(s);
+  return Object.keys(s.pantry || {}).reduce((t, id) => { const at = FOOD[id] && onShelf(FOOD[id]); return t + (at?.price ? atHome(s, id) / at.per * at.price : 0); }, 0);
+}
+// 0 to 1: the more there is at home, the more a week should live off it. Without this, any cost under budget looks equally good and leftovers pile up.
+const thriftOf = (s) => Math.min(1, stockValue(s) / s.budget);
+
 // Simulated annealing over which recipe fills each slot. variety = 0 looks only for the cheapest week.
 // start: recipes to begin from. avoid: ids of recipes just seen, used again only when little else fits.
 function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
@@ -222,6 +230,7 @@ function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
   const have = ids.map((id) => atHome(s, id));
   // Food that spoils within two weeks is worth twice as much used up as food that keeps.
   const soon = dayFrom(new Date(), 14), save = ids.map((id, i) => (have[i] ? (FOOD[id].price / FOOD[id].per) * (s.pantry[id].by <= soon ? 2 : 1) : 0));
+  const stock = stockValue(s), thrift = thriftOf(s) * 120;
   const small = new Set(RECIPES.filter((r) => 'csp'.includes(r.slot)).map((r) => r.id));
   const spicy = s.prefs.includes('spicy');
   // A fresh taste for each search, so equally good weeks don't always settle on the same dishes.
@@ -266,8 +275,8 @@ function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
     cost *= 1 + CUSHION;
     const over = Math.max(0, cost - s.budget);
     // Money left over should buy better food, not leftovers: reward what gets eaten, up to most of the budget.
-    const unspent = Math.max(0, s.budget * 0.85 - eaten) / s.budget;
-    return missed + (variety ? fun + unspent * 100 + Math.max(0, cost - eaten) * 0.05 - saved * 1.5 + (over ? 60 + over * 10 : 0) : cost);
+    const unspent = Math.max(0, s.budget * 0.85 - stock - eaten) / s.budget;
+    return missed + (variety ? fun + unspent * 100 + Math.max(0, cost - eaten) * 0.05 - saved * 1.5 + thrift * cost / s.budget + (over ? 60 + over * 10 : 0) : cost);
   };
   const pick = (a) => a[Math.floor(random() * a.length)];
   const cur = start ? [...start] : list.map((x) => pick(pools[slotOf(x.meal)]));
@@ -309,23 +318,30 @@ export function makePlan(s, random = Math.random, avoid = []) {
   }
   const fits = (meals) => cartFor(meals, s).total <= s.budget && fillsDays(meals, s);
   const distinct = (meals) => new Set(meals.map((m) => m.recipe.id)).size;
-  // The most varied of several weeks that fit, or null. Luck plays a part in each search, and short weeks are quick to retry.
+  const thrift = thriftOf(s), worth = (meals) => distinct(meals) / list.length - thrift * cartFor(meals, s).total / s.budget;
+  // The best of several weeks that fit, or null: the most varied, weighed against cost once there is food at home to use. Luck plays a part in each search, and short weeks are quick to retry.
   const goes = list.length > 7 ? 3 : 12;
-  const varied = (start) => {
+  const varied = (start, budget = s.budget) => {
     let best = null;
-    for (let k = 0; k < goes && !(best && distinct(best) === list.length); k++) {
-      const meals = search(list, pools, s, 1, random, { avoid, start });
-      if (fits(meals) && (!best || distinct(meals) > distinct(best))) best = meals;
+    for (let k = 0; k < goes && !(best && !thrift && distinct(best) === list.length); k++) {
+      const meals = search(list, pools, { ...s, budget }, 1, random, { avoid, start });
+      if (fits(meals) && cartFor(meals, s).total <= budget && (!best || worth(meals) > worth(best))) best = meals;
     }
     return best;
   };
-  const meals = varied();
+  const within = (budget) => {
+    const meals = varied(null, budget);
+    if (meals) return meals;
+    for (let k = 0; k < 2; k++) {
+      const cheap = search(list, pools, s, 0, random);
+      // Tight budget: start from the cheapest week and swap in as much variety as the money allows.
+      if (fits(cheap) && cartFor(cheap, s).total <= budget) return varied(cheap.map((m) => m.recipe), budget) || cheap;
+    }
+    return null;
+  };
+  // With food at home, first look for a clearly cheaper week. The whole budget is only for when that can't be done.
+  const meals = (thrift > 0.1 && within(s.budget * (1 - 0.4 * thrift))) || within(s.budget);
   if (meals) return { meals };
-  for (let k = 0; k < 2; k++) {
-    const cheap = search(list, pools, s, 0, random);
-    // Tight budget: start from the cheapest week and swap in as much variety as the money allows.
-    if (fits(cheap)) return { meals: varied(cheap.map((m) => m.recipe)) || cheap };
-  }
   const tries = [0, 0, 0].map(() => search(list, pools, s, 0, random));
   const cost = (meals) => cartFor(meals, s).total;
   // Weeks that really fill the days come first. If none can, your dietary limits are the reason, and the plan says so.

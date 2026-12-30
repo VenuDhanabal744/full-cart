@@ -148,6 +148,23 @@ test('leftovers are dated from the day you shopped, and the list holds still dur
   assert.ok(atHome({ ...s, since: ago(5).toLocaleDateString('en-CA') }, 'beef') > 0, 'it was good when that week was planned');
 });
 
+test('the second week costs clearly less, because it lives off the first week’s leftovers', () => {
+  for (const [store, budget] of [['costco', 200], ['walmart', 90]]) {
+    let first = 0, second = 0;
+    for (let k = 0; k < 4; k++) {
+      const s = { ...start, store, budget, people: 1, days: DAYS, meals: MEALS }, { meals } = makePlan(s);
+      first += cartFor(meals, s).total;
+      let next = shop(s, meals);
+      meals.forEach((_, i) => { next = { ...next, ...cook(next, meals.map((m, j) => ({ ...m, made: !!next.made[j] })), i) }; });
+      next = { ...next, bought: {}, made: {} };
+      const week = makePlan(next, Math.random, meals.map((m) => m.recipe.id)).meals;
+      second += cartFor(week, next).total;
+      assert.ok(new Set(week.map((m) => m.recipe.id)).size >= 8, 'still varied');
+    }
+    assert.ok(second < first * 0.85, `${store}: $${Math.round(first / 4)} then $${Math.round(second / 4)}`);
+  }
+});
+
 test('food past its best is not counted on', () => {
   const s = { ...base, pantry: { spinach: { amt: 10, by: '2020-01-01' }, rice: { amt: 4, by: freshUntil('rice') } } };
   assert.equal(atHome(s, 'spinach'), 0);
