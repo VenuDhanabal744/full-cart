@@ -262,6 +262,46 @@ fava; fava beans can; fava|broad beans; dry|snack|roasted;
 buckwheat; buckwheat flour; buckwheat; pancake|noodle|honey|groats; 
 pecans; pecan halves 8 oz; pecans?; pie|ice cream|candied|praline|butter; 
 tahini; tahini; tahini; dressing|hummus|cookie|halva; 
+turkeybreast; boneless turkey breast cutlets; turkey (breast )?(cutlets?|tenderloins?|breast); ground|deli|sliced|smoked|bacon|whole|jerky; 
+chickensausage; chicken sausage 12 oz; (chicken|turkey) sausage; breakfast|patt|plant; 
+mackerel; smoked mackerel; mackerel; salad|jerky; 
+trout; trout fillets; trout; smoked|breaded; 
+tinnedsalmon; canned pink salmon 14 oz; salmon; fresh|frozen|fillet|burger|smoked; 
+vegmince; meatless crumbles frozen; crumbles|plant.based ground|meatless ground; bacon|feta|cheese; 
+muffin; english muffins; english muffins?; gluten|sandwich; 
+mixedveg; frozen mixed vegetables 16 oz; mixed vegetables; sauce|canned; 
+sproutsb; fresh brussels sprouts; brussels? sprouts?; frozen|kit|salad; 
+okra; frozen cut okra; okra; breaded|pickled; 
+pear; bartlett pear; \bpears?\b; canned|cup|juice|dried|prickly; 6
+peach; fresh peach; \bpeach(es)?\b; canned|cup|juice|dried|ring|tea|frozen; 5
+kiwi; kiwi fruit; kiwi; juice|dried|strawberry; 3
+grapes; seedless red grapes; grapes?; juice|jelly|tomato|soda; 
+artichoke; canned artichoke hearts; artichoke; dip|marinated|frozen; 
+bamboo; bamboo shoots 8 oz; bamboo shoots?; ; 
+blackeyed; black eyed peas can 15 oz; black.?eyed peas?; dry|dried|frozen; 
+mixedbeans; mixed beans can 15 oz; (mixed|three|tri).*beans?; dry|dried|soup|green|salad; 
+refried; refried beans 16 oz; refried; dip; 
+bakedbeans; vegetarian baked beans 16 oz; baked beans; chip|bacon; 
+barley; pearl barley; barley; soup|tea; 
+cranberries; dried cranberries; dried cranberries|craisins; juice|chocolate|sauce; 
+sunseeds; roasted sunflower seeds unsalted; sunflower (seeds?|kernels?); butter|ranch|dill|chocolate; 
+buttermilk; low fat buttermilk; buttermilk; pancake|biscuit|ranch|powder|waffle; 
+evap; evaporated milk 12 oz; evaporated milk; condensed; 
+dressing; balsamic vinaigrette dressing 16 oz; vinaigrette; mix|kit; 
+currypaste; mild indian curry paste; curry paste; thai|red|green; 
+chutney; mango chutney; chutney; ; 
+horseradish; prepared horseradish; horseradish; mustard|cheese|chip; 
+chipotle; chipotle peppers in adobo; chipotle.*adobo|adobo.*chipotle; marinade|seasoning; 
+taco; taco seasoning packet; taco seasoning; shell|kit; 
+pumpkinspice; pumpkin pie spice; pumpkin pie spice; coffee|creamer|candle; 
+celeryseed; celery seed; celery seeds?; salt; 
+mixedherbs; fresh thyme; fresh.*(thyme|rosemary|sage|herb); dried; 
+cornflakes; corn flakes cereal; corn flakes; honey|crumbs; 
+pancakemix; buttermilk pancake mix 32 oz; pancake.*mix; gluten|protein|keto; 
+pizzabase; thin pizza crust 2 pack; pizza crusts?; frozen pizza|gluten|cauliflower|mix; 
+wheatgerm; toasted wheat germ; wheat germ; oil; 
+creamsoup; condensed cream of mushroom soup; cream of mushroom; low sodium organic; 
+tomatosoup; condensed tomato soup; tomato soup; bisque|basil; 
 `;
 const words = (s) => (s ? new RegExp(s, 'i') : null);
 export const FIND = Object.fromEntries(RAW.trim().split('\n').map((line) => {

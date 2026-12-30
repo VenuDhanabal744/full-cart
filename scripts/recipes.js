@@ -1,25 +1,12 @@
-// Builds src/recipes.json and public/photos from TheMealDB. Run by hand: node scripts/recipes.js [folder with saved API answers] [--report]
-// Strict on purpose: a recipe is left out if any ingredient or main amount can't be understood, because a wrong guess could hide an allergen.
+// Builds src/recipes.json and public/photos. Run by hand: node scripts/recipes.js <folder for downloads> [--report]
+// Strict on purpose: a recipe is left out if any ingredient or main amount can't be understood, because a wrong guess could hide an allergen,
+// and if its publisher's calories don't match its ingredients, because then the amounts, servings or nutrition can't be trusted.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { FOOD } from '../src/data.js';
-import { MEAL, SKIP } from './meals.js';
+import { load, pool } from './sources.js';
 import { foodFor, STAPLE, EACH, CUP } from './ingredients.js';
-
-const [folder] = process.argv.slice(2).filter((a) => !a.startsWith('--')), report = process.argv.includes('--report');
-const API = 'https://www.themealdb.com/api/json/v1/1/';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function load() {
-  const all = new Map();
-  for (const c of 'abcdefghijklmnopqrstuvwxyz') {
-    const saved = folder && `${folder}/${c}.json`;
-    const body = saved && existsSync(saved) ? JSON.parse(readFileSync(saved)) : await fetch(`${API}search.php?f=${c}`).then((r) => r.json());
-    if (!saved) await wait(300);
-    for (const m of body.meals || []) all.set(m.idMeal, m);
-  }
-  return [...all.values()];
-}
 
 const FRACTIONS = { '½': ' 1/2', '¼': ' 1/4', '¾': ' 3/4', '⅓': ' 1/3', '⅔': ' 2/3', '⅛': ' 1/8' };
 const ML = { tsp: 4.93, tbsp: 14.8, cup: 237, ml: 1, l: 1000, pint: 473, quart: 946 };
@@ -32,7 +19,7 @@ const UNIT = [
 const HERB = new Set(['parsley', 'cilantro', 'mint', 'basil', 'dill', 'chives']);
 const number = (t) => t.split(/\s+/).reduce((n, x) => n + (x.includes('/') ? x.split('/')[0] / x.split('/')[1] : +x), 0);
 // Grams in one of the units the app counts this food in.
-const perUnit = (f) => ({ oz: 28.35, tsp: (CUP[f.id] ?? 240) / 48, tbsp: (CUP[f.id] ?? 240) / 16, cup: CUP[f.id] ?? 240, can: f.id === 'waterchestnut' ? 227 : f.id === 'tuna' ? 142 : 400, clove: 4, slice: EACH[f.id] ?? 38, bunch: 40, scoop: 32, pinch: 0.1 }[f.unit] ?? EACH[f.id]);
+const perUnit = (f) => ({ oz: 28.35, tsp: (CUP[f.id] ?? 240) / 48, tbsp: (CUP[f.id] ?? 240) / 16, cup: CUP[f.id] ?? 240, can: f.id === 'waterchestnut' || f.id === 'bamboo' ? 227 : f.id === 'tuna' ? 142 : 400, clove: 4, slice: EACH[f.id] ?? 38, bunch: 40, scoop: 32, pinch: 0.1 }[f.unit] ?? EACH[f.id]);
 
 // "1 1/2 tbsp chopped" → grams, or null when it can't be read.
 export function grams(measure, f) {
@@ -60,6 +47,7 @@ export function grams(measure, f) {
     if (/^(sliced|chopped|beaten|diced|minced|small|large)$/.test(t) && EACH[f.id]) return EACH[f.id];
     if (/grated/.test(t) && spice) return 1;
     if (/^(boiled|steamed)$/.test(t) && f.id === 'rice') return 285;
+    if (/drops?$/.test(t)) return 1;
     if (/^can$/.test(t) && f.unit === 'can') return 400;
     if (/pack/.test(t) && HERB.has(f.id)) return 28;
     if (/bunch/.test(t) && f.id === 'scallion') return 90;
@@ -70,6 +58,7 @@ export function grams(measure, f) {
   }
   const lo = number(m[1]), n = m[2] ? (lo + number(m[2])) / 2 : lo;
   let rest = m[3].replace(/^(of|x|large|small|medium|heaped|level|rounded|big|thin|thick|whole|fresh|good|generous|scant)\s/, '').trim();
+  rest = rest.replace(/^\d+(-\d+)?[- ]?inch(es)?,?\s*|^pieces?\s+(?!\d)|^pieces?$/, '');
   const inside = rest.match(/\(?(\d+(?:\.\d+)?)\s*-?\s*(g|oz|ml|ounce)s?\b/);
   if (/^\(?\d/.test(rest) || (/^(cans?|tins?|jars?|packs?|packets?|packages?|bags?|tubs?|blocks?)\b/.test(rest) && inside)) return inside ? n * inside[1] * (inside[2] === 'ml' ? 1 : inside[2] === 'g' ? 1 : 28.35) : null;
   for (const [re, u] of UNIT) if (re.test(rest)) {
@@ -78,17 +67,19 @@ export function grams(measure, f) {
     return n * ML[u] * ((HERB.has(f.id) ? 40 : CUP[f.id] ?? (f.unit === 'cup' || f.unit === 'tbsp' || f.unit === 'tsp' ? 240 : 150)) / 237);
   }
   if (/^pinch/.test(rest)) return n * 0.4;
+  if (/^drops?\b/.test(rest)) return n * 0.2;
+  if (/^fluid ounces?/.test(rest)) return n * 29.6;
   if (/^dash/.test(rest)) return n * 1.2;
   if (/^splash|^drizzle/.test(rest)) return n * 14;
   if (/^knob/.test(rest)) return n * 15;
-  if (/^(cans?|tins?)\b/.test(rest)) return ['tomatoes', 'chickpeas', 'kidney', 'blackbeans', 'whitebeans', 'cocomilk', 'corn', 'peas'].includes(f.id) ? n * 400 : f.id === 'waterchestnut' ? n * 227 : f.id === 'tuna' ? n * 142 : null;
+  if (/^(cans?|tins?)\b/.test(rest)) return ['tomatoes', 'chickpeas', 'kidney', 'blackbeans', 'whitebeans', 'blackeyed', 'mixedbeans', 'refried', 'bakedbeans', 'artichoke', 'cocomilk', 'corn', 'peas'].includes(f.id) ? n * 400 : f.id === 'waterchestnut' ? n * 227 : f.id === 'tuna' ? n * 142 : null;
   if (/^cloves?\b/.test(rest)) return f.id === 'garlic' ? n * 4 : f.id === 'cloves' ? n * 0.1 : null;
-  if (/^(sprigs?|lea(f|ves)|stems?)/.test(rest)) return HERB.has(f.id) ? n * 1.5 : spice ? n * 0.8 : f.id === 'bay' ? n : null;
+  if (/^(sprigs?|lea(f|ves)|stems?)\b/.test(rest)) return HERB.has(f.id) ? n * 1.5 : spice ? n * 0.8 : f.id === 'bay' ? n : null;
   if (/bunch/.test(rest)) return HERB.has(f.id) ? n * 40 : ({ scallion: 90, spinach: 250, kale: 200, asparagus: 450, celery: 500, beet: 400 })[f.id] * n || null;
   if (/handful|handfull/.test(rest)) return n * (HERB.has(f.id) ? 12 : 30);
   if (/^(heads?|bulbs?)\b/.test(rest)) return ({ garlic: 40, cabbage: 900, redcabbage: 900, lettuce: 450, broccoli: 400, cauli: 800, fennel: 235, bokchoy: 400 })[f.id] * n || null;
   if (/^(cm|inch|"|in\b|thumb)/.test(rest) || /^(knob|piece)/.test(rest)) return f.id === 'ginger' ? n * (/^cm/.test(rest) ? 5 : 12) : null;
-  if (/^(slices?|rashers?|strips?)\b/.test(rest) || /slices\b/.test(rest)) return ({ bacon: 24, bread: 38, ham: 28, cheddar: 21, swiss: 28, baguette: 30, chorizo: 5, tomato: 20, onion: 15 })[f.id] * n || null;
+  if (/^(slices?|rashers?|strips?)\b/.test(rest) || (/slices\b/.test(rest) && !/(cut|sliced?) in/.test(rest))) return ({ bacon: 24, bread: 38, ham: 28, cheddar: 21, swiss: 28, baguette: 30, chorizo: 5, tomato: 20, onion: 15 })[f.id] * n || null;
   if (/^sticks?\b/.test(rest)) return ({ butter: 113, celery: 45, cinnamon: 3, lemongrass: 20 })[f.id] * n || null;
   if (f.id === 'ginger') return n <= 3 ? n * 15 : null;
   if (/^(small |large )?(pack|packet|bag)\b/.test(rest) && HERB.has(f.id)) return n * 28;
@@ -100,6 +91,8 @@ export function grams(measure, f) {
   return per && f.id === 'yeast' && /^pack|^sachet/.test(rest) ? n * 7 : null;
 }
 
+// Meals the publisher filed in a way that doesn't suit this app, decided by hand.
+const SLOT = { 'n-courgette-and-tomato-vegetable-frittata': 'b' }, NOT = new Set(['m53215', 'm53222', 'm52969']) /* three more shakshukas */;
 const HOT = new Set(['chile', 'habanero', 'cayenne', 'flakes', 'harissa', 'hotsauce', 'redcurry', 'greencurry', 'gochujang', 'chili']);
 function toolsFor(text) {
   const t = text.toLowerCase().replace(/dutch oven/g, 'big pot').replace(/tomato pur[eé]e|(bbq|barbecue) sauce/g, ''), need = new Set(), has = (re) => re.test(t);
@@ -138,73 +131,89 @@ function missed(text, ids) {
 }
 
 async function build() {
-const drops = {}, out = [];
-const seen = new Set();
-const drop = (why, m, what) => { (drops[why] ||= []).push(`${m.strMeal.trim()}${what ? ` [${what}]` : ''}`); };
-for (const m of await load()) {
-  const name = m.strMeal.trim().replace(/\s+/g, ' ');
-  const slot = SKIP.has(name) ? null : MEAL[name] || (m.strCategory === 'Dessert' || m.strCategory === 'Side' ? null : 'd');
-  if (!slot) { drop('not a meal', m); continue; }
-  const link = /^https?:\/\//.test(m.strSource || '') ? m.strSource.trim() : '';
-  if (!link) { drop('no original source', m); continue; }
-  if (!m.strMealThumb) { drop('no photo', m); continue; }
+const [folder] = process.argv.slice(2).filter((a) => !a.startsWith('--')), report = process.argv.includes('--report');
+const written = JSON.parse(readFileSync(new URL('./steps.json', import.meta.url)));
+const drops = {}, out = [], seen = new Map();
+const drop = (why, r, what) => { (drops[why] ||= []).push(`${r.id} ${r.name}${what ? ` [${what}]` : ''}`); };
+for (const r of (await load(folder, written)).sort((a, b) => a.id.localeCompare(b.id))) {
+  const { name } = r;
+  const slot = NOT.has(r.id) ? null : SLOT[r.id] || r.slot;
+  if (!slot) { drop('not a meal', r); continue; }
+  if (!r.photo) { drop('no photo', r); continue; }
+  if (!r.serves || r.serves > 16) { drop('no serving count from the publisher', r); continue; }
   const items = new Map();
-  let bad = null;
-  for (let i = 1; i <= 20 && !bad; i++) {
-    const what = (m[`strIngredient${i}`] || '').trim(), said = (m[`strMeasure${i}`] || '').trim().replace(/\s+/g, ' ');
-    if (!what || STAPLE.test(what.toLowerCase())) continue;
+  let bad = null, skipped = '';
+  for (const [said, what] of r.lines) {
+    if (STAPLE.test(what.toLowerCase())) continue;
     const id = foodFor(what.toLowerCase(), said.toLowerCase());
     if (id === '') continue; // black pepper and the like
     const f = FOOD[id];
     if (!f) { bad = `? ${what} (${said})`; break; }
-    const opt = /garnish|to serve|topping|to taste|sprink|spink|dust|^top$/.test(said.toLowerCase());
-    let g = grams(said, f);
+    const opt = /garnish|to serve|topping|to taste|sprink|spink|dust|optional|^top$/.test(`${said} ${what}`.toLowerCase());
+    let g = grams(said, f) ?? (/^\D*$/.test(said) ? grams(`${said} ${what}`.trim(), f) : null);
+    // A ready-cooked pouch is mostly water; the app counts these dry.
+    if (g && ['lentils', 'rice', 'quinoa', 'couscous', 'bulgur'].includes(id) && /cooked|pouch|ready|^\d+g (pack|pouch)/i.test(`${said} ${what}`) && !/uncooked/i.test(what)) g /= 2.6;
+    // Dry beans swell to about four times what the same weight in a can counts for.
+    if (g && ['kidney', 'blackbeans', 'whitebeans', 'chickpeas', 'blackeyed', 'mixedbeans'].includes(id) && /\b(dried|dry|soaked)\b/i.test(`${said} ${what}`)) g *= /cup/.test(said) ? 2.9 : 4;
     if (g == null && opt) g = { 'Pantry and spices': 5, Produce: 40 }[f.aisle] ?? null;
+    if (g == null && /optional/i.test(`${said} ${what}`)) { skipped += ` ${what}`; continue; }
     if (!(g > 0)) { bad = `${what} = "${said}"`; break; }
     if (['vegoil', 'oil'].includes(id) && g > 250) { bad = 'deep frying'; break; }
     const amt = g / perUnit(f), old = items.get(id);
     const words = `${said} ${what}`.trim();
     items.set(id, old ? { amt: old.amt + amt, said: `${old.said} + ${words}`, opt: old.opt && opt } : { amt, said: words, opt });
   }
-  if (bad) { drop(bad === 'deep frying' ? bad : bad[0] === '?' ? 'unknown ingredient' : 'unclear amount', m, bad); continue; }
-  if (items.size < 2) { drop('too few ingredients', m); continue; }
-  const sum = (k) => [...items].reduce((t, [id, x]) => t + FOOD[id].nutrition[k] * x.amt, 0);
-  // The source gives no servings, so one helping is sized by calories: about 600 for lunch or dinner, 450 for breakfast, and no more than about 45 g of protein.
-  const kcal = sum('kcal'), helpings = Math.max(1, Math.round(Math.max(kcal / (slot === 'b' ? 450 : 600), sum('protein') / 45)));
-  if (kcal / helpings < (slot === 'b' ? 180 : 220)) { drop('too small to be a meal', m, Math.round(kcal)); continue; }
-  if (kcal / helpings > 800 || sum('sodium') / helpings > 3500) { drop('amounts look wrong', m, `${Math.round(kcal / helpings)} kcal ${Math.round(sum('sodium') / helpings)} mg`); continue; }
+  if (bad) { drop(bad === 'deep frying' ? bad : bad[0] === '?' ? 'unknown ingredient' : 'unclear amount', r, bad); continue; }
+  if (items.size < 2) { drop('too few ingredients', r); continue; }
+  const sum = (k) => [...items].reduce((t, [id, x]) => t + FOOD[id].nutrition[k] * x.amt, 0) / r.serves;
+  // Calories that don't match their own protein, carbs and fat are a publisher's typo, so we add up the ingredients instead.
+  const { kcal: k, protein: p, carbs: c, fat: f } = r.facts, typo = c != null && f != null && Math.abs(4 * p + 4 * c + 9 * f - k) > k * 0.25;
+  const real = k && p && !typo ? r.facts : {}, kcal = real.kcal || sum('kcal'), protein = real.protein || sum('protein');
+  const off = sum('kcal') / kcal, offP = Math.abs(sum('protein') - protein) > 5 ? sum('protein') / protein : 1;
+  // Close enough that the numbers shown are true for the food you actually buy and cook.
+  if (off < 0.7 || off > 1.35 || offP < 0.65 || offP > 1.5) { drop('published nutrition doesn’t match the ingredients', r, `${Math.round(sum('kcal'))} kcal ${Math.round(sum('protein'))} g here, ${Math.round(kcal)} kcal ${Math.round(protein)} g published, serves ${r.serves}`); continue; }
+  if (!real.kcal && sum('sodium') > 3000) { drop('amounts look wrong', r); continue; }
+  // Many published servings are small. A helping is as many of them as make a real meal: about 400 calories at breakfast, 500 otherwise.
+  const want = slot === 'b' ? 400 : 500, per = [1, 1.5, 2, 2.5, 3].filter((k) => k === 1 || (k * kcal <= want * 1.3 && k * protein <= 55)).reduce((a, k) => (Math.abs(k * kcal - want) < Math.abs(a * kcal - want) - 1 ? k : a));
+  if (per * kcal < (slot === 'b' ? 200 : 260)) { drop('too small to be a meal', r, Math.round(kcal)); continue; }
+  if (kcal > 1000) { drop('amounts look wrong', r, Math.round(kcal)); continue; }
   const key = name.toLowerCase().replace(/[^a-z]/g, '').replace('fettuccine', 'fettucine');
-  if (seen.has(key)) { drop('duplicate', m); continue; }
-  seen.add(key);
-  const steps = m.strInstructions || '';
+  if (seen.has(key)) { drop('duplicate', r); continue; }
+  seen.set(key, r.id);
+  const helpings = r.serves / per;
   const hot = [...items].some(([id, x]) => HOT.has(id) && !x.opt && x.amt / helpings > (FOOD[id].unit === 'tbsp' ? 0.12 : 0.25));
   const grown = [...items.keys()].some((id) => ['squid', 'mussels', 'clams', 'anchovy', 'capers', 'olives', 'beer', 'whitewine', 'redwine', 'fennel', 'eggplant'].includes(id));
-  const also = missed(`${name}. ${steps}`, items.keys());
-  if (['meat', 'fish', 'shellfish', 'egg'].some((k) => also.includes(k) && MENTIONS[k].test(name.toLowerCase()) && !/style|vegetable|meatless|eggplant/i.test(name))) { drop('list is missing what the name promises', m, also.join(' ')); continue; }
+  const also = missed(`${name}. ${r.text}${skipped}`, items.keys());
+  if (['meat', 'fish', 'shellfish', 'egg'].some((k) => also.includes(k) && MENTIONS[k].test(name.toLowerCase()) && !/style|vegetable|vegetarian|meatless|eggplant/i.test(name))) { drop('list is missing what the name promises', r, also.join(' ')); continue; }
   // Biggest part first: the planner uses it to vary the main ingredient.
   const ings = [...items].sort((a, b) => FOOD[b[0]].nutrition.protein * b[1].amt - FOOD[a[0]].nutrition.protein * a[1].amt)
     .map(([id, x]) => [id, +(x.amt / helpings).toPrecision(3), x.said, ...(x.opt ? [1] : [])]);
-  out.push({ id: `m${m.idMeal}`, slot, name: name.replace(/ Recipe$/, '').replace(/^[A-Z ]{6,}(?= \()/, (x) => x[0] + x.slice(1).toLowerCase()), min: minutesFor(steps), flags: (hot ? 'h' : grown ? '' : 'k'), tools: toolsFor(steps), helpings, ...(also.length && { also }), source: link, ings, photo: m.strMealThumb });
+  const facts = real.kcal && Object.fromEntries(Object.entries(real).filter(([, v]) => v != null).map(([k, v]) => [k, +(v * per).toFixed(1)]));
+  if (r.by === 'ef' && !r.steps && !process.argv.includes('--steps')) { drop('steps not written yet', r); continue; }
+  out.push({ id: r.id, slot, name, min: r.min || minutesFor(r.text), flags: (hot ? 'h' : grown ? '' : 'k'), tools: toolsFor(r.text), serves: r.serves, per, ...(facts && { facts }), ...(also.length && { also }), source: r.source, by: r.by, ...(r.steps && { steps: r.steps }), ings, photo: r.photo, off, said: r.said });
 }
 
 const by = (k) => out.reduce((n, x) => ({ ...n, [x[k]]: (n[x[k]] || 0) + 1 }), {});
-console.log(out.length, 'recipes', by('slot'));
+console.log(out.length, 'recipes', by('slot'), by('by'), 'with published nutrition', out.filter((x) => x.facts).length);
 for (const [why, list] of Object.entries(drops)) console.log(`left out, ${why}: ${list.length}${report ? `\n   ${list.join('\n   ')}` : ''}`);
-if (report) console.log(out.map((x) => [x.slot, x.name, x.helpings, x.min, x.tools, x.flags, (x.also || []).join(' '), x.ings.map((i) => i[0] + ' ' + i[1]).join(', ')].join(' | ')).sort().join('\n'));
-if (!report) {
+if (report) console.log(out.map((x) => [x.slot, x.id, x.name, `${x.per}/${x.serves}`, x.min, x.tools, x.facts ? `${x.facts.kcal}/${x.facts.protein}p` : 'calc', x.off.toFixed(2), (x.also || []).join(' '), x.ings.map((i) => i[0] + ' ' + i[1]).join(', ')].join(' | ')).sort().join('\n'));
+if (process.argv.includes('--steps')) for (const x of out.filter((x) => x.by === 'ef' && !x.steps)) console.log(`\n## ${x.id} | ${x.name}\n${x.said.join(' / ')}`);
+else if (!report) {
   out.sort((a, b) => a.name.localeCompare(b.name));
-  writeFileSync(new URL('../src/recipes.json', import.meta.url), `[\n${out.map(({ photo, ...x }) => JSON.stringify(x)).join(',\n')}\n]\n`);
+  writeFileSync(new URL('../src/recipes.json', import.meta.url), `[\n${out.map(({ photo, off, said, ...x }) => JSON.stringify(x)).join(',\n')}\n]\n`);
   const dir = new URL('../public/photos/', import.meta.url);
   mkdirSync(dir, { recursive: true });
   const want = new Set(out.map((x) => `${x.id}.jpg`));
   for (const f of readdirSync(dir)) if (!want.has(f)) rmSync(new URL(f, dir));
   const missing = out.filter((x) => !existsSync(new URL(`${x.id}.jpg`, dir)));
-  const get = async (x) => {
-    const res = await fetch(`${x.photo}/medium`);
-    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error(`No photo for ${x.name}`);
-    writeFileSync(new URL(`${x.id}.jpg`, dir), Buffer.from(await res.arrayBuffer()));
-  };
-  for (let i = 0; i < missing.length; i += 6) await Promise.all(missing.slice(i, i + 6).map(get));
+  await pool(missing, 5, async (x) => {
+    let res = await fetch(x.photo);
+    if (res.status === 404) res = await fetch(x.photo.replace('width-640', 'width-320')); // not every photo has the larger size
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(`No photo for ${x.name}: ${res.status}`);
+    const file = fileURLToPath(new URL(`${x.id}.jpg`, dir));
+    writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    execFileSync('sips', ['-Z', '560', '-s', 'format', 'jpeg', '-s', 'formatOptions', '70', file, '--out', file], { stdio: 'ignore' }); // macOS only, like the rest of this hand-run script
+  });
   console.log(missing.length, 'photos saved');
 }
 }

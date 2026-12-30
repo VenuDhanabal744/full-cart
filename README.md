@@ -17,15 +17,25 @@ The Extras step adds iced coffee, snacks and protein shakes. "My whole day" size
 
 Once you have a plan, changing any answer takes you straight back to it. "Find the cheapest store" prices your week at every store with your other answers unchanged.
 
-## What's at home
+## Tracking the week
 
-Stores sell whole packs, so most weeks leave food over. "Finish this week" asks which meals you made and when you shopped, then keeps the leftovers under "At home". Next week uses them up first and leaves them off the list. Anything past its rough shelf life isn't counted on until you say it's fine or frozen. It is saved in the browser, so each device keeps its own. Pack sizes for Costco and Sam's Club are typical ones, not live.
+"My ingredients", next to your meals, is what's in your kitchen now. Ticking a grocery adds it, and pressing Done on a dish takes out what it used. If you hadn't ticked something the dish needed, Done ticks it for you, since you must have had it. Pressing Done again puts everything back.
+
+Meat and fish are counted in pieces, like 8 chicken thighs, on the list, in recipes and in your kitchen. Packs are sold by weight, so the counts use a typical size (`PIECES` in `src/data.js`), and the pack you buy may hold one more or one fewer.
+
+Stores sell whole packs, so most weeks leave food over. "Finish this week" asks about anything you haven't marked, and next week uses up what's left first. Anything past its rough shelf life isn't counted on until you say it's fine or frozen. It is saved in the browser, so each device keeps its own. Pack sizes for Costco and Sam's Club are typical ones, not live.
 
 ## Recipes
 
-Every breakfast, lunch and dinner comes from [TheMealDB](https://www.themealdb.com) and links to the original recipe. Photos are in `public/photos/`. Instructions belong to their authors, so they are loaded from TheMealDB when you open a recipe and need a connection. The source gives no helpings, nutrition or times, so those are our estimates. Allergens are matched from the ingredient list and the steps, so with a serious allergy, read the original recipe too.
+Every breakfast, lunch and dinner is a published recipe with a photo and a link to the original. They come from:
 
-`node scripts/recipes.js` rebuilds `src/recipes.json` and downloads any missing photos. Coffees, snacks and shakes are our own simple ideas.
+- [NHS Healthier Families](https://www.nhs.uk/healthier-families/recipes/). Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- [EatFresh](https://eatfresh.org). The steps are shortened in our own words (`scripts/steps.json`).
+- [TheMealDB](https://www.themealdb.com). Its instructions belong to their authors, so they are loaded when you open a recipe and need a connection.
+
+Servings come from the publisher. Nutrition does too where it's given, and only if our ingredient list adds up to about the same. Otherwise it is added up from the ingredients. When your food rules change an ingredient, the numbers change with it. Allergens are matched from the ingredient list and the steps, so with a serious allergy, read the original recipe too.
+
+`node scripts/recipes.js <folder>` rebuilds `src/recipes.json` and fetches missing photos (on a Mac, which shrinks them). The folder keeps the downloads. Add `--report` to see what was left out and why. Coffees, snacks and shakes are our own simple ideas.
 
 ## Live prices
 

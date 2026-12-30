@@ -16,7 +16,7 @@ export const STYLE = new Set(['curry', 'chili', 'pasta', 'gfpasta', 'macaroni', 
 export const proteinGoal = (s) => (s.shakes === 'auto' ? Math.round((s.weight / 2.2046) * s.active / 5) * 5 : 0);
 
 // Returns the recipe fitted to these answers (stand-ins applied, toppings dropped), or null if it cannot fit.
-// The sources don't say how big a helping is, so a smaller one is tried when the usual one breaks a rule.
+// A slightly smaller helping is tried when the usual one breaks a rule.
 export const fit = (recipe, s) => fitAt(recipe, s, 1) || (recipe.sourced ? fitAt(recipe, s, 0.75) : null);
 function fitAt(recipe, { prefs, tools, dislikes }, size) {
   const method = Object.keys(recipe.how).find((m) => !m || m.split('+').every((t) => tools.includes(t)));
@@ -43,8 +43,13 @@ function fitAt(recipe, { prefs, tools, dislikes }, size) {
   }
   if (!items) return null;
 
-  const nutrition = {};
-  for (const i of items) for (const k in i.nutrition) nutrition[k] = (nutrition[k] || 0) + i.nutrition[k] * i.amt;
+  const add = (list) => { const n = {}; for (const i of list) for (const k in i.nutrition) n[k] = (n[k] || 0) + i.nutrition[k] * i.amt; return n; };
+  const nutrition = add(items);
+  // Published numbers win over adding up ingredients. Stand-ins and dropped toppings shift them by the difference they make.
+  if (recipe.facts) {
+    const asWritten = add(recipe.ings.map(({ id, amt }) => ({ ...FOOD[id], amt: amt * size })));
+    for (const k in nutrition) if (recipe.facts[k] != null) nutrition[k] = Math.max(0, recipe.facts[k] * size + nutrition[k] - asWritten[k]);
+  }
   const passes = (portion) => {
     const n = Object.fromEntries(Object.entries(nutrition).map(([k, v]) => [k, v * portion]));
     return prefs.every((p) => !PREF[p].ok || PREF[p].ok(n, recipe, items));
@@ -152,31 +157,50 @@ export const noon = (day) => new Date(`${day}T12:00`);
 // shortcut: checks that food is good when the week starts, not on the day it is cooked; the list shows the date. Plan by day if that isn't enough.
 export const atHome = (s, id) => { const p = s.pantry?.[id]; return p && !isOld(p, s.since ? noon(s.since) : new Date()) ? p.amt : 0; };
 
-// What is at home after a week: what you had, plus the packs you bought, minus what you cooked.
-// Shelf life runs from the day you shopped, not the day you finish the week.
-export function afterWeek(cooked, planned, s, bought, shopped = new Date()) {
-  const used = new Map(cartFor(cooked, s).used), left = { ...s.pantry };
-  for (const l of cartFor(planned, s).lines) {
-    if (!bought.includes(l.id)) continue;
-    const had = atHome(s, l.id);
+// --- the week tracker. What is at home changes twice: food goes in when you buy it and comes out when you cook it.
+// A sliver under 2% of a pack is a rounding crumb, not food.
+const put = (pantry, id, amt, by) => { const { [id]: _, ...rest } = pantry; return amt > FOOD[id].per * 0.02 ? { ...rest, [id]: { amt: +amt.toFixed(3), by } } : rest; };
+// line: a row of the grocery list. Shelf life runs from the day you shopped.
+export function buy(s, line, shopped = new Date()) {
+  const amt = line.qty * line.at.per, was = s.pantry[line.id] || null, before = s.bought[line.id];
+  return {
     // Old and new get mixed on the shelf, so go by the new pack, which is most of it.
-    left[l.id] = { amt: had + l.qty * l.at.per, by: freshUntil(l.id, shopped) };
-  }
-  for (const [id, amt] of used) {
-    if (!left[id] || isOld(left[id], shopped)) continue;
-    // A sliver under 2% of a pack is a rounding crumb, not food.
-    const rest = left[id].amt - amt;
-    if (rest > FOOD[id].per * 0.02) left[id] = { ...left[id], amt: +rest.toFixed(3) }; else delete left[id];
-  }
-  return left;
+    pantry: put(s.pantry, line.id, atHome(s, line.id) + amt, freshUntil(line.id, shopped)),
+    bought: { ...s.bought, [line.id]: { amt: amt + (before?.amt || 0), qty: line.qty * line.at.units + (before?.qty || 0), pack: line.at.pack, cost: line.cost + (before?.cost || 0), by: before ? before.by : was?.by } },
+  };
+}
+export function unbuy(s, id) {
+  const { [id]: b, ...bought } = s.bought, now = s.pantry[id];
+  return { bought, pantry: now ? put(s.pantry, id, now.amt - b.amt, b.by || now.by) : s.pantry };
+}
+// Marks meal i as made and takes its food out. You can't cook food you don't have, so anything it still needed counts as bought.
+export function cook(s, meals, i, shopped) {
+  const uses = needs([meals[i]], s), auto = [], used = {};
+  for (const line of cartFor(meals, s).lines) if (uses.has(line.id) && atHome(s, line.id) < uses.get(line.id) - 1e-6) { s = { ...s, ...buy(s, line, shopped) }; auto.push(line.id); }
+  let { pantry } = s;
+  for (const [id, amt] of uses) if (pantry[id]) { used[id] = { amt: Math.min(amt, pantry[id].amt), by: pantry[id].by }; pantry = put(pantry, id, pantry[id].amt - amt, pantry[id].by); }
+  return { pantry, bought: s.bought, made: { ...s.made, [i]: { used, auto } } };
+}
+export function uncook(s, i) {
+  const { [i]: m, ...made } = s.made;
+  let { pantry, bought } = s;
+  for (const [id, { amt, by }] of Object.entries(m.used)) pantry = put(pantry, id, (pantry[id]?.amt || 0) + amt, pantry[id]?.by || by);
+  for (const id of m.auto) if (bought[id]) ({ pantry, bought } = unbuy({ pantry, bought }, id));
+  return { pantry, bought, made };
+}
+export const spent = (s) => Object.values(s.bought || {}).reduce((t, b) => t + b.cost, 0) * (1 + CUSHION);
+
+// How much of each food these meals still take. Meals already made have had theirs.
+function needs(meals, s) {
+  const need = new Map();
+  for (const m of meals) if (!m.made && m.portion !== 0) for (const i of m.recipe.items) need.set(i.id, (need.get(i.id) || 0) + i.amt * (m.portion ?? 1) * s.people);
+  return need;
 }
 
 // The grocery list: whole packs only, because that is what you pay for.
 export function cartFor(meals, s) {
   const onShelf = shelf(s);
-  const need = new Map();
-  for (const m of meals) for (const i of m.recipe.items) if (m.portion !== 0) need.set(i.id, (need.get(i.id) || 0) + i.amt * (m.portion ?? 1) * s.people);
-  const all = [...need].map(([id, amt]) => {
+  const all = [...needs(meals, s)].map(([id, amt]) => {
     const at = onShelf(FOOD[id]), have = atHome(s, id);
     const qty = packs(amt - have, at.per);
     return { ...FOOD[id], amt, have, qty, at, cost: qty * at.price, over: have + qty * at.per - amt };
@@ -185,7 +209,7 @@ export function cartFor(meals, s) {
   const subtotal = lines.reduce((t, l) => t + l.cost, 0);
   const cushion = subtotal * CUSHION;
   // home: needed this week but already in the kitchen.
-  return { lines, home: all.filter((l) => !l.qty), used: need, subtotal, cushion, total: subtotal + cushion };
+  return { lines, home: all.filter((l) => !l.qty), subtotal, cushion, total: subtotal + cushion };
 }
 
 // Simulated annealing over which recipe fills each slot. variety = 0 looks only for the cheapest week.

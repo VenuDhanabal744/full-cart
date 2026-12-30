@@ -361,6 +361,46 @@ fava|Fava beans|🫘|4|can|1|15 oz can|2|280|22|50|1|3|15|900|legume|
 buckwheat|Buckwheat flour|🌾|5|cup|5|22 oz bag|5|402|15|85|3.7|3.1|12|13|grain|
 pecans|Pecans|🌰|5|cup|2|8 oz bag|6|684|9|14|71|4|9.5|0|nut|
 tahini|Tahini|🥣|5|tbsp|20|10.6 oz jar|5.5|89|2.6|3.2|8|.1|1.4|17|sesame|
+turkeybreast|Turkey breast|🦃|1|oz|16|1 lb pack|6|32|6.7|0|.5|0|0|32|meat|
+chickensausage|Chicken or turkey sausage|🌭|1|oz|12|12 oz pack|5|48|4.7|1|2.7|.4|0|220|meat|
+mackerel|Smoked mackerel|🐟|1|oz|8|8 oz pack|7|85|5.6|0|7|0|0|210|fish|
+trout|Trout fillets|🐟|1|oz|12|12 oz pack|9|40|5.8|0|1.7|0|0|14|fish|
+tinnedsalmon|Canned salmon|🐟|4|oz|14|14 oz can|4.5|40|6|0|1.8|0|0|110|fish|
+vegmince|Plant-based ground, frozen|🌱|6|oz|12|12 oz bag|4.5|32|4.3|2.2|.7|.3|1.6|110|soy legume gluten egg|
+muffin|English muffins|🥯|3||6|6-pack|3|130|5|26|1|2|2|230|gluten grain dairy soy|
+mixedveg|Frozen mixed vegetables|🥦|6|cup|3.2|16 oz bag|1.8|85|4|18|.6|5|5.5|60|veg corn|
+sproutsb|Brussels sprouts|🥬|0|cup|5|1 lb bag|3.3|38|3|8|.3|1.9|3.3|22|veg|
+okra|Okra|🫛|6|cup|4|14 oz bag|2.5|33|2|7.5|.2|1.5|3.2|7|veg|
+pear|Pear|🍐|0||1|each|1|101|.6|27|.2|17|5.5|2|fruit|
+peach|Peach|🍑|0||1|each|.9|59|1.4|14|.4|12.6|2.2|0|fruit|
+kiwi|Kiwi|🥝|0||1|each|.6|46|.9|11|.4|6.7|2.3|2|fruit|
+grapes|Grapes|🍇|0|cup|6|2 lb bag|5|104|1.1|27|.2|23|1.4|3|fruit|
+artichoke|Artichoke hearts|🥫|4|can|1|14 oz can|3|110|8|22|.7|3|14|700|veg|
+bamboo|Bamboo shoots|🥫|4|can|1|8 oz can|1.5|27|2.5|4.5|.5|2.5|2|15|veg|
+blackeyed|Low-sodium black-eyed peas|🫘|4|can|1|15 oz can|1.2|330|21|57|1.5|4|17|250|legume|
+mixedbeans|Low-sodium mixed beans|🫘|4|can|1|15 oz can|1.3|350|22|63|1.5|3|19|250|legume|
+refried|Refried beans|🫘|4|can|1|16 oz can|1.6|390|23|66|3.5|2|20|1500|legume|
+bakedbeans|Baked beans in tomato sauce|🥫|4|can|1|15 oz can|1.8|330|19|52|1.5|16|16|1500|legume veg|
+barley|Pearl barley|🌾|3|cup|2.3|1 lb bag|2|700|20|155|2.3|1.6|31|18|grain gluten|
+cranberries|Dried cranberries|🍒|5|cup|1.4|6 oz bag|2.5|370|.2|99|1.3|87|6|6|fruit sugar|
+sunseeds|Sunflower seeds|🌻|5|tbsp|26|8 oz bag|2.8|51|1.8|1.8|4.5|.2|.8|1||
+buttermilk|Low-fat buttermilk|🥛|2|cup|4|32 oz carton|2.6|98|8|12|2.2|12|0|250|dairy|
+evap|Evaporated milk|🥫|4|cup|1.5|12 oz can|1.7|338|17|25|19|25|0|267|dairy|
+dressing|Vinaigrette dressing|🥗|5|tbsp|32|16 oz bottle|3.3|45|.1|2|4|1.8|0|150|soy|
+currypaste|Mild curry paste|🍛|5|tbsp|18|10 oz jar|4|40|.6|3|2.8|1|1|400||
+chutney|Mango chutney|🥭|5|tbsp|14|9 oz jar|4|50|0|12|0|11|.2|150|fruit sugar|
+horseradish|Prepared horseradish|🫙|5|tbsp|16|8 oz jar|3|7|.2|1.7|.1|1.2|.5|60||
+chipotle|Chipotles in adobo|🌶️|5|tbsp|14|7 oz can|2|10|.3|1.8|.3|.8|.6|190|gluten|
+taco|Taco seasoning|🌮|5|tbsp|3|1 oz packet|.9|26|.8|5|.5|1|1.2|900|corn|
+pumpkinspice|Pumpkin pie spice|🎃|5|tbsp|7|1.5 oz jar|3|19|.3|3.9|.7|.4|.8|3||
+celeryseed|Celery seed|🌿|5|tbsp|7|1.6 oz jar|3|25|1.2|2.7|1.6|0|.8|10||
+mixedherbs|Mixed fresh herbs|🌿|0|bunch|1|bunch|2|14|1.2|2.5|.3|.3|1.3|20||
+cornflakes|Corn flakes|🥣|3|cup|12|12 oz box|3.5|100|2|24|.1|2.7|.9|200|grain corn gluten|
+pancakemix|Pancake mix|🥞|3|cup|7|32 oz box|3|430|12|87|4|12|4|1500|gluten grain dairy egg|
+pizzabase|Pizza crusts|🍕|3||2|2-pack|4|530|16|98|8|6|5|1100|gluten grain dairy soy|
+wheatgerm|Wheat germ|🌾|3|tbsp|68|12 oz jar|5|18|1.6|2.6|.5|.4|.7|0|gluten grain|
+creamsoup|Condensed cream of mushroom soup|🥫|4|cup|1.3|10.5 oz can|1.5|200|3.5|18|13|2|2|1700|dairy gluten soy|
+tomatosoup|Condensed tomato soup|🥫|4|cup|1.3|10.75 oz can|1.3|180|4|40|1|24|3|950|veg gluten|
 `;
 export const FOOD = {};
 for (const line of RAW.trim().split('\n')) {
@@ -373,15 +413,28 @@ for (const line of RAW.trim().split('\n')) {
   };
 }
 
+// Meat and fish are weighed in the table above but bought and cooked by the piece: [typical grams of one, word for one, word for several].
+// The same weights turn a recipe's "500 g chicken thighs" into pieces, so buying, cooking and using up all count the same way.
+export const PIECES = {
+  chicken: [190, 'breast', 'breasts'], thigh: [110, 'thigh', 'thighs'], wholechicken: [1600, 'chicken', 'chickens'], drumstick: [110, 'drumstick', 'drumsticks'], wings: [90, 'wing', 'wings'],
+  steak: [225, 'steak', 'steaks'], pork: [170, 'chop', 'chops'], sausage: [75, 'sausage', 'sausages'], chickensausage: [85, 'sausage', 'sausages'],
+  salmon: [150, 'fillet', 'fillets'], cod: [150, 'fillet', 'fillets'], tilapia: [130, 'fillet', 'fillets'], trout: [140, 'fillet', 'fillets'], mackerel: [80, 'fillet', 'fillets'],
+};
+for (const [id, [g, one, many]] of Object.entries(PIECES)) {
+  const f = FOOD[id], oz = g / 28.35;
+  Object.assign(f, { unit: '', per: Math.max(1, Math.round(f.per / oz)), piece: { one, many, oz } });
+  for (const k in f.nutrition) f.nutrition[k] *= oz;
+}
+
 // Our own simple coffees, snacks and shakes. Amounts are per person. "?" marks an ingredient it still works without.
 // how: tools needed → cooking step. An empty key means no tools at all.
 const r = (slot, name, min, flags, ings, prep, how, end) => ({
   id: name.toLowerCase().replace(/[^a-z]+/g, '-'), slot, name, min, flags, prep, how, end,
   ings: ings.split(', ').map((s) => { const [i, a] = s.split(' '); return { id: i.replace('?', ''), opt: i.endsWith('?'), amt: +a }; }),
 });
-// Meals come from TheMealDB, built by scripts/recipes.js. slot is where a dish belongs: b breakfast, l lunch only, d dinner only, m lunch or dinner.
+// Meals are published recipes, built by scripts/recipes.js. facts: the publisher's nutrition for one helping, which is `per` of its servings. slot is where a dish belongs: b breakfast, l lunch only, d dinner only, m lunch or dinner.
 // Ingredient rows are [food, amount for one helping, wording in the original recipe, 1 if it works without it].
-const BANK = bank.map(({ tools, ings, ...x }) => ({ ...x, sourced: true, how: { [tools]: '' }, ings: ings.map(([id, amt, said, opt]) => ({ id, amt, said, opt: !!opt })) }));
+const BANK = bank.map(({ tools, ings, ...x }) => ({ ...x, sourced: true, helpings: x.serves / x.per, how: { [tools]: '' }, ings: ings.map(([id, amt, said, opt]) => ({ id, amt, said, opt: !!opt })) }));
 
 export const RECIPES = [
   r('c', 'Classic iced latte', 3, '', 'coffee 2, milk 1', 'Stir the coffee with 2 tablespoons of hot water until smooth.', { '': 'Fill a tall glass with ice and pour in the milk.' }, 'Pour the coffee over the top and stir.'),
@@ -512,8 +565,9 @@ mayo|128|64 oz jar|9
 corn|15|5 lb bag|7
 peas|15|5 lb bag|7
 `.trim().split('\n').map((l) => { const [id, per, pack, price] = l.split('|'); return [id, { per: +per, pack, price: +price }]; }));
+for (const id in PIECES) if (CLUB[id]) CLUB[id].per = Math.round(CLUB[id].per / FOOD[id].piece.oz);
 
 // Days a food keeps after shopping, opened packs included. By aisle, with exceptions.
 const KEEPS = [7, 3, 14, 7, 365, 365, 180];
-const KEEP = { potato: 30, onion: 30, redonion: 30, shallot: 30, garlic: 60, sweet: 21, squash: 45, cabbage: 30, redcabbage: 30, carrot: 28, beet: 21, turnip: 21, celery: 14, apple: 28, orange: 21, lemon: 21, lime: 21, ginger: 21, banana: 6, avocado: 5, mushroom: 6, berries: 180, bacon: 14, chorizo: 21, ham: 7, smoked: 7, egg: 28, butter: 60, parm: 60, cheddar: 28, mozz: 21, swiss: 28, tortilla: 30, corntort: 30, rice: 365, quinoa: 365, pasta: 365, gfpasta: 365, macaroni: 365, lasagna: 365, eggnoodles: 365, noodles: 365, ricepaper: 365, bulgur: 365, couscous: 365, oats: 365, gfoats: 365, granola: 90, broth: 10, chickenstock: 10, beefstock: 10, fishstock: 10, cocomilkcup: 5, marinara: 7, salsa: 14, hummus: 7, pesto: 14, olives: 30, paste: 7 };
+const KEEP = { potato: 30, onion: 30, redonion: 30, shallot: 30, garlic: 60, sweet: 21, squash: 45, cabbage: 30, redcabbage: 30, carrot: 28, beet: 21, turnip: 21, celery: 14, apple: 28, orange: 21, lemon: 21, lime: 21, ginger: 21, banana: 6, avocado: 5, mushroom: 6, berries: 180, bacon: 14, chorizo: 21, ham: 7, smoked: 7, egg: 28, butter: 60, parm: 60, cheddar: 28, mozz: 21, swiss: 28, tortilla: 30, corntort: 30, rice: 365, quinoa: 365, pasta: 365, gfpasta: 365, macaroni: 365, lasagna: 365, eggnoodles: 365, noodles: 365, ricepaper: 365, bulgur: 365, couscous: 365, oats: 365, gfoats: 365, granola: 90, broth: 10, chickenstock: 10, beefstock: 10, fishstock: 10, cocomilkcup: 5, marinara: 7, salsa: 14, hummus: 7, pesto: 14, olives: 30, paste: 7, muffin: 14, okra: 180, buttermilk: 14, pear: 10, peach: 6, kiwi: 14, sproutsb: 10, tinnedsalmon: 365, pizzabase: 30, cornflakes: 120, pancakemix: 270, wheatgerm: 90, barley: 365, vegmince: 180, currypaste: 90, chipotle: 30 };
 export const keeps = (id) => KEEP[id] ?? KEEPS[AISLES.indexOf(FOOD[id].aisle)];

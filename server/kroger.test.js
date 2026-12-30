@@ -28,7 +28,7 @@ test('picks the right product, size and sale price', () => {
   const eggs = pickProduct(FOOD.egg, [p('Kroger Wide Egg Noodles', '12 oz', 1), p('Kroger Grade A Large Eggs', '18 ct', 4.5), p('Kroger Large Eggs', '12 ct', 3.6, 2.4)]);
   assert.deepEqual(eggs, { price: 2.4, per: 12, pack: '12 ct', name: 'Kroger Large Eggs', sale: true });
   const chicken = pickProduct(FOOD.chicken, [p('Breaded Chicken Breast Nuggets', '24 oz', 2), p('Boneless Skinless Chicken Breasts', '1 lb', 3.99, 0, 'WEIGHT')]);
-  assert.equal(chicken.per, 16);
+  assert.equal(+chicken.per.toFixed(2), 2.67, 'a pound is two or three breasts');
   assert.equal(pickProduct(FOOD.onion, [p('Yellow Onions', '1 lb', 1.2)]).per, 2);
 });
 

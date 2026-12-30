@@ -1,18 +1,18 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, freshUntil, isOld, afterWeek, noon, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, freshUntil, isOld, buy, unbuy, cook, uncook, spent, noon, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const app = $('#app');
 const KEY = 'full-cart';
 // mine: prices you corrected, by store. Live store prices are never saved, only fetched.
-const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, done: false, plan: null, got: [], mine: {}, pantry: {}, since: null };
+const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, done: false, plan: null, mine: {}, pantry: {}, bought: {}, made: {}, since: null };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const s = { ...EMPTY, ...read() };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private browsing: the app still works, it just won't remember */ } };
-// Any changed answer makes the old plan wrong, so it goes.
-const answer = (change) => { Object.assign(s, change, { plan: null, got: [] }); save(); };
+// Any changed answer makes the old plan wrong, so it goes. Food you bought stays in s.pantry.
+const answer = (change) => { Object.assign(s, change, { plan: null, bought: {}, made: {} }); save(); };
 
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (n, cents = true) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 }).format(n);
@@ -39,7 +39,8 @@ async function loadPrices() {
 const livePrices = () => (wantsLive() && live?.branch === s.branch.id && live.prices) || null;
 // The answers plus the real prices we know, which is what the planner works from.
 const priceBook = (id) => ({ ...(id === s.store && livePrices()), ...s.mine[id] });
-const facts = () => ({ ...s, since: s.plan && s.since, prices: priceBook(s.store) });
+// Groceries already bought this week have used up part of the budget.
+const facts = () => ({ ...s, since: s.plan && s.since, prices: priceBook(s.store), budget: Math.max(1, s.budget - spent(s)) });
 
 function amount(n, unit) {
   if (unit === 'tbsp' && n >= 16) [n, unit] = [n / 16, 'cup'];
@@ -51,7 +52,10 @@ function amount(n, unit) {
 }
 
 const today = () => new Date().toLocaleDateString('en-CA');
-const about = (id, n) => { const f = FOOD[id]; return f.unit ? amount(n, f.unit) : amount(n, '').trim() || 'a little'; };
+const weight = (oz) => (oz < 15.5 ? `${Math.max(1, Math.round(oz))} oz` : `${+(oz / 16).toFixed(1)} lb`);
+// Meat and fish by the piece, the way recipes ask for them: "8 thighs".
+const pieces = ({ piece }, n) => { const q = Math.round(n * 2) / 2; return q ? `${amount(q, '')} ${q > 1 ? piece.many : piece.one}` : weight(n * piece.oz); };
+const about = (id, n) => { const f = FOOD[id]; if (f.piece) return pieces(f, n); return f.unit ? amount(n, f.unit) : amount(n, '').trim() || 'a little'; };
 const lasts = (min) => (min < 90 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} hours` : 'Over a day');
 const takes = (r) => (!r.min ? '' : r.sourced ? `About ${lasts(r.min).toLowerCase()}` : lasts(r.min));
 const goodUntil = (by) => new Date(`${by}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(by.slice(0, 4) !== String(new Date().getFullYear()) && { year: 'numeric' }) });
@@ -141,15 +145,16 @@ const ALL_STEPS = [
       ${AISLES.map((a) => `<fieldset class="chips foods"><legend>${a}</legend>${usedFoods.filter((f) => f.aisle === a).map((f) => check('checkbox', 'dislikes', f.id, s.dislikes.includes(f.id), `<i aria-hidden="true">${f.emoji}</i>${f.name}`)).join('')}</fieldset>`).join('')}`,
   },
   {
-    id: 'home', nav: 'At home', title: 'What do you already have?', sub: 'We’ll use this up first and leave it off your grocery list. Starting fresh? Skip it. When you finish a week, we add the leftovers here for you.', next: 'Make my plan',
-    view: () => `<div class="pantry">${pantryView()}</div>
-      <label class="search"><span class="hide">Search foods to add</span><input type="search" name="findhome" autocomplete="off" placeholder="Add a food, like rice…"></label>
-      <div class="chips add" aria-live="polite"></div>`,
+    id: 'home', nav: 'At home', title: 'What do you already have?', sub: 'We’ll use this up first and leave it off your grocery list. Starting fresh? Skip it. Groceries you tick off are added for you.', next: 'Make my plan',
+    view: () => pantryPanel(),
   },
   { id: 'plan', nav: 'Plan' },
 ];
 // One press adds or removes a sensible amount: one piece, or a quarter of a pack.
 const pantryStep = (f) => (f.unit === '' || ['can', 'bunch', 'slice', 'clove'].includes(f.unit) ? 1 : Math.max(0.25, Math.round(f.per) / 4));
+const pantryPanel = () => `<div class="pantry">${pantryView()}</div>
+  <label class="search"><span class="hide">Search foods to add</span><input type="search" name="findhome" autocomplete="off" placeholder="Add a food, like rice…"></label>
+  <div class="chips add" aria-live="polite"></div>`;
 function pantryView() {
   const list = Object.entries(s.pantry).map(([id, x]) => ({ ...x, f: FOOD[id] })).filter((x) => x.f).sort((a, b) => a.by.localeCompare(b.by));
   if (!list.length) return '<p class="fine">Nothing added yet.</p>';
@@ -162,7 +167,7 @@ function setPantry(id, change) {
   const { [id]: old, ...rest } = s.pantry;
   s.pantry = change ? { ...s.pantry, [id]: { amt: 0, by: freshUntil(id), ...old, ...change } } : rest;
   save();
-  $('.pantry').innerHTML = pantryView();
+  if (document.body.dataset.step === 'plan') plan(); else $('.pantry').innerHTML = pantryView();
 }
 const steps = () => ALL_STEPS.filter((x) => !x.when || x.when());
 let kitchen = null, cheapestWeek = null, lastStep = null;
@@ -209,10 +214,10 @@ let compared = [];
 const currentMeals = () => {
   const list = slots(s);
   if (s.plan?.length !== list.length) return null;
-  const meals = list.map((x, i) => { const r = RECIPES.find((y) => y.id === s.plan[i]); return r && { ...x, recipe: fit(r, s) }; });
+  const meals = list.map((x, i) => { const r = RECIPES.find((y) => y.id === s.plan[i]); return r && { ...x, recipe: fit(r, s), ...(s.made[i] && { made: true }) }; });
   return meals.every((m) => m?.recipe) ? serve(meals, s) : null;
 };
-const keep = (meals) => { if (!s.plan) s.since = today(); s.plan = meals.map((m) => m.recipe.id); s.got = []; save(); };
+const keep = (meals) => { if (!s.plan) { s.since = today(); s.made = {}; } s.plan = meals.map((m) => m.recipe.id); save(); };
 
 // avoid: recipes from the week being replaced, so a shuffle brings different food.
 function plan(avoid = []) {
@@ -223,7 +228,7 @@ function plan(avoid = []) {
   }
   let meals = currentMeals();
   // A saved week can predate a change to where a dish belongs. Replace just that dish, or start over if nothing fits.
-  for (let i; meals && (i = meals.findIndex((m) => !belongs(m, s))) >= 0;) {
+  for (let i; meals && (i = meals.findIndex((m) => !m.made && !belongs(m, s))) >= 0;) {
     meals = swapMeal(meals, i, facts());
     if (meals) { s.plan = meals.map((m) => m.recipe.id); save(); }
   }
@@ -233,13 +238,13 @@ function plan(avoid = []) {
     meals = out.meals;
     keep(meals);
   }
-  const cart = cartFor(meals, facts()), left = s.budget - cart.total;
+  const cart = cartFor(meals, facts()), paid = spent(s), total = cart.total + paid, left = s.budget - total;
+  const had = [...cart.home, ...cart.lines.filter((l) => l.have)].filter((l) => !s.bought[l.id]);
   const rules = [...s.prefs.map(prefName), ...s.dislikes.map((id) => `No ${FOOD[id].name.toLowerCase()}`)];
   const certified = ['halal', 'kosher'].filter((p) => s.prefs.includes(p)).join(' and ');
   const real = cart.lines.filter((l) => l.at.name && !l.at.mine).length, mine = cart.lines.filter((l) => l.at.mine).length, guess = cart.lines.length - real - mine;
   const source = [real && `${real} live from ${esc(s.branch.name)} at ${live.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, mine && `${mine} set by you`, guess && `${guess} estimated`].filter(Boolean).join(', ');
-  const past = Object.keys(s.pantry).filter((id) => FOOD[id] && isOld(s.pantry[id])), used = [...cart.home, ...cart.lines.filter((l) => l.have)];
-  const kept = cart.lines.filter((l) => l.over / l.at.per > 0.15).length;
+  const past = Object.keys(s.pantry).filter((id) => FOOD[id] && isOld(s.pantry[id])), used = had;
   const extras = cart.total - cartFor(meals.filter((m) => !isExtra(m)), facts()).total;
   const eaten = meals.filter((m) => m.portion), n = (what) => eaten.filter((m) => m.meal === what).length;
   const plural = (k, word) => (k ? `${k} ${word}${k > 1 ? 's' : ''}` : '');
@@ -255,43 +260,47 @@ function plan(avoid = []) {
     goal && !missing.includes('protein shakes') && (n('Shake') ? `Your protein goal is ${goal} g a day. We added ${plural(n('Shake'), 'shake')} where food fell short.` : `Your food already reaches your ${goal} g protein goal, so you don’t need shakes.`),
     missing.length && `None of our ${missing.join(' or ')} fit your food rules, so we left them out.`,
     extras > 0.5 && `Coffee, snacks and shakes make up ${money(extras)} of the total.`,
-    used.length && `This week uses ${used.length === 1 ? used[0].name.toLowerCase() : `${used.length} foods`} you already have.`,
+    used.length > 0 && `This week uses ${used.length === 1 ? used[0].name.toLowerCase() : `${used.length} foods`} you already have.`,
     store().bulk && !used.length && new Set(eaten.map((m) => m.recipe.id)).size < eaten.length * 0.7 && 'Club packs are big, so a first week can repeat meals. Leftovers carry over, which frees up money for more variety next week.',
+    !store().bulk && !had.length && new Set(eaten.filter((m) => !isExtra(m)).map((m) => m.recipe.id)).size < eaten.filter((m) => !isExtra(m)).length * 0.6 && 'This budget is tight for your choices, so some dishes repeat. A higher budget brings more variety.',
     past.length && `Check your ${past.map((id) => FOOD[id].name.toLowerCase()).join(', ')}: past ${past.length > 1 ? 'their' : 'its'} best. <a href="#home">Update what’s at home</a>`,
   ].filter(Boolean);
-  const tab = $('.plan')?.dataset.tab || 'week';
+  const tab = $('.plan')?.dataset.tab || 'week', done = eaten.filter((m) => m.made).length;
+  const press = (id, label) => `<button type="button" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`;
   app.innerHTML = `<div class="plan" data-tab="${tab}">
     <div class="intro"><h1>Your week</h1>
       <p class="sub">${tally3} for ${people(s.people)} from <span translate="no">${storeName()}</span>.</p>
-      <div class="spend ${left < 0 ? 'over' : ''}"><p><b>${money(cart.total)}</b> of ${money(s.budget)}</p><meter min="0" max="${s.budget}" value="${Math.min(cart.total, s.budget)}" aria-label="Budget used"></meter><p>${left < 0 ? `${money(-left)} over budget` : `${money(left)} left`}</p></div>
-      ${left < 0 ? '<p class="note">Prices changed, so this week no longer fits. Your meals are still here if you want to keep them.</p><button type="button" class="go" data-shuffle>Rebuild under budget</button>' : ''}
+      <div class="spend ${left < 0 ? 'over' : ''}"><p><b>${money(total)}</b> of ${money(s.budget)}</p><meter min="0" max="${s.budget}" value="${Math.min(total, s.budget)}" aria-label="Budget used"></meter><p>${left < 0 ? `${money(-left)} over budget` : `${money(left)} left`}</p></div>
+      ${left < 0 ? `<p class="note">Your prices or amounts changed, so this week no longer fits. Your meals are still here if you want to keep them.</p>${done ? '' : '<button type="button" class="go" data-shuffle>Rebuild under budget</button>'}` : ''}
       <p class="rules"><b>Change:</b> ${steps().slice(0, -1).map((x) => `<a href="#${x.id}">${x.nav.toLowerCase()}</a>`).join(', ')}</p>
       ${rules.length ? `<p class="rules"><b>Every meal follows:</b> ${rules.join(', ')}</p>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
-      ${left < 0 ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
+      ${left < 0 || done ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
       ${COMPARE}
       <button type="button" class="quiet" data-copy>Copy menu</button>
       <button type="button" class="quiet" data-finish>Finish this week</button></div>
-    <div class="tabs" role="group" aria-label="Show"><button type="button" data-tab="week" aria-pressed="${tab === 'week'}">Meals</button><button type="button" data-tab="list" aria-pressed="${tab === 'list'}">Grocery list</button></div>
-    <div class="week">${days.map((d) => `<section><h2>${d}<small>${Math.round(dayTotal(meals, d, 'kcal')).toLocaleString('en-US')} calories, <br>${Math.round(dayTotal(meals, d, 'protein'))} g protein</small></h2><ul>${meals.map((m, i) => (m.day !== d || !m.portion ? '' : `
-      <li class="${isExtra(m) ? 'extra' : ''}"><button type="button" class="meal" data-open="${i}">${m.recipe.sourced ? `<img src="./photos/${m.recipe.id}.jpg" alt="" loading="lazy" width="72" height="72">` : ''}<span>${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${takes(m.recipe) ? `${takes(m.recipe)}, ` : ''}${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></span></button>
-      <button type="button" class="quiet" data-swap="${i}" aria-label="Swap ${m.recipe.name}">Swap</button></li>`)).join('')}</ul></section>`).join('')}</div>
+    <div class="tabs" role="group" aria-label="Show">${press('week', 'Meals')}${press('list', 'Groceries')}${press('home', 'My ingredients')}</div>
+    <section class="home" aria-label="My ingredients"><p class="fine">What’s in your kitchen now. Ticking a grocery adds it here, and marking a dish done takes out what it used. If an amount is off, change it.</p>${pantryPanel()}</section>
+    <div class="week"><p class="track" role="status">${done === eaten.length ? 'Every dish is done. Finish the week to plan the next one.' : `${done} of ${eaten.length} dishes done`}</p>${days.map((d) => `<section><h2>${d}<small>${Math.round(dayTotal(meals, d, 'kcal')).toLocaleString('en-US')} calories, <br>${Math.round(dayTotal(meals, d, 'protein'))} g protein</small></h2><ul>${meals.map((m, i) => (m.day !== d || !m.portion ? '' : `
+      <li class="${isExtra(m) ? 'extra' : ''}${m.made ? ' made' : ''}"><button type="button" class="meal" data-open="${i}">${m.recipe.sourced ? `<img src="./photos/${m.recipe.id}.jpg" alt="" loading="lazy" width="72" height="72">` : ''}<span>${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${takes(m.recipe) ? `${takes(m.recipe)}, ` : ''}${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></span></button>
+      <span class="acts">${m.made ? '' : `<button type="button" class="quiet" data-swap="${i}" aria-label="Swap ${m.recipe.name}">Swap</button>`}${doneButton(m, i)}</span></li>`)).join('')}</ul></section>`).join('')}</div>
     <aside class="list" aria-labelledby="list-title">
       <h2 id="list-title">Grocery list</h2>
       <p class="tally"></p>
-      <p class="source"><b>Prices:</b> ${source}. Tap any price to correct it.</p>
+      ${source ? `<p class="source"><b>Prices:</b> ${source}. Tap any price to correct it.</p>` : ''}
       ${live?.error && wantsLive() ? `<p class="note">${esc(live.error)} Showing estimates for now. <button type="button" class="link" data-retry>Try again</button></p>` : ''}
-      ${AISLES.map((a) => { const L = cart.lines.filter((l) => l.aisle === a); return !L.length ? '' : `<fieldset><legend>${a}</legend>${L.map((l) => {
-        const count = l.qty * l.at.units, size = /^(1 )?(each|ea)$/i.test(l.at.pack) ? count : `${count} × ${esc(l.at.pack)}`;
-        return `<div class="line"><label><input type="checkbox" name="got" value="${l.id}" ${s.got.includes(l.id) ? 'checked' : ''}><span>${l.name}<small>${size}${l.at.units > 1 || l.at.club ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small>${l.have ? `<small>You have ${about(l.id, l.have)}, this tops it up</small>` : ''}${l.over / l.at.per > 0.15 ? `<small>Leaves ${about(l.id, l.over)} for later</small>` : ''}</span></label>
-          <button type="button" class="cost" data-price="${l.id}" aria-label="${money(l.cost)}, correct the price of ${l.name}">${money(l.cost)}<small>${l.at.mine ? 'yours' : l.at.name ? 'live' : 'est.'}</small></button></div>`; }).join('')}</fieldset>`; }).join('')}
-      ${cart.home.length ? `<h3>Already at home</h3><ul class="have">${cart.home.map((l) => `<li>${l.name}<small>Using ${about(l.id, l.amt)} of ${about(l.id, l.have)}, good until ${goodUntil(s.pantry[l.id].by)}</small></li>`).join('')}</ul>` : ''}
-      <dl><dt>Subtotal</dt><dd>${money(cart.subtotal)}</dd><dt>${CUSHION * 100}% for tax and changes</dt><dd>${money(cart.cushion)}</dd><dt class="sum">Total</dt><dd class="sum">${money(cart.total)}</dd></dl>
-      <div class="finish"><button type="button" class="quiet" data-finish>Finish this week</button><p class="fine">${kept ? `${kept === 1 ? 'One item has' : `${kept} items have`} plenty left over. ` : ''}Finish the week when you’re done, and we’ll carry what’s left into the next one.</p></div>
+      ${AISLES.map((a) => { const L = cart.lines.filter((l) => l.aisle === a), B = Object.keys(s.bought).filter((id) => FOOD[id].aisle === a); return !L.length && !B.length ? '' : `<fieldset><legend>${a}</legend>${L.map((l) => `<div class="line"><label><input type="checkbox" name="got" value="${l.id}"><span>${l.name}<small>${packed(l.id, l.qty * l.at.units, l.at.pack, l.qty * l.at.per)}${l.at.units > 1 || l.at.club ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small>${l.piece ? `<small>Your recipes use ${about(l.id, l.amt)}</small>` : ''}${l.have ? `<small>You have ${about(l.id, l.have)}, this tops it up</small>` : ''}${l.over / l.at.per > 0.15 ? `<small>Leaves ${about(l.id, l.over)} for later</small>` : ''}</span></label>
+          <button type="button" class="cost" data-price="${l.id}" aria-label="${money(l.cost)}, correct the price of ${l.name}">${money(l.cost)}<small>${l.at.mine ? 'yours' : l.at.name ? 'live' : 'est.'}</small></button></div>`).join('')}${B.map((id) => { const x = s.bought[id]; return `<div class="line"><label><input type="checkbox" name="got" value="${id}" checked><span>${FOOD[id].name}<small>${packed(id, x.qty, x.pack, x.amt)}</small></span></label><span class="cost">${money(x.cost)}</span></div>`; }).join('')}</fieldset>`; }).join('')}
+      ${had.some((l) => !l.qty) ? `<h3>Already at home</h3><ul class="have">${had.filter((l) => !l.qty).map((l) => `<li>${l.name}<small>Using ${about(l.id, l.amt)} of ${about(l.id, l.have)}, good until ${goodUntil(s.pantry[l.id].by)}</small></li>`).join('')}</ul>` : ''}
+      <dl>${paid ? `<dt>Bought</dt><dd>${money(paid / (1 + CUSHION))}</dd><dt>Still to buy</dt>` : '<dt>Subtotal</dt>'}<dd>${money(cart.subtotal)}</dd><dt>${CUSHION * 100}% for tax and changes</dt><dd>${money(total - total / (1 + CUSHION))}</dd><dt class="sum">Total</dt><dd class="sum">${money(total)}</dd></dl>
+      <div class="finish"><button type="button" class="quiet" data-finish>Finish this week</button><p class="fine">When you’re done, we’ll plan the next week around what’s left.</p></div>
       <p class="fine">You’ll need your own salt and pepper.${certified ? ` Buy ${certified}-certified meat and check labels on packaged food.` : s.prefs.length ? ' Check labels on packaged food, especially for allergies.' : ''}</p>
     </aside></div>`;
   tally();
 }
+// "2 × 1.5 lb pack, about 12 thighs"
+const packed = (id, n, pack, amt) => `${/^(1 )?(each|ea)$/i.test(pack) ? n : `${n} × ${esc(pack)}`}${FOOD[id].piece ? `, about ${pieces(FOOD[id], amt)}` : ''}`;
+const doneButton = (m, i) => `<button type="button" class="quiet done" data-done="${i}" aria-pressed="${!!m.made}" aria-label="${m.made ? 'Undo done for' : 'Mark done:'} ${esc(m.recipe.name)}">Done</button>`;
 const tally = () => { const all = document.querySelectorAll('[name=got]'); $('.tally').textContent = `${[...all].filter((x) => x.checked).length} of ${all.length} in your cart`; };
 
 function stuck(out) {
@@ -310,27 +319,28 @@ const source = (url) => new URL(url).hostname.replace(/^www\./, '');
 const share = (x) => { const near = [[0.25, 'a quarter'], [0.33, 'a third'], [0.5, 'half'], [0.67, 'two thirds'], [0.75, 'three quarters'], [1, 'all']].find(([n]) => Math.abs(x / n - 1) < 0.08); return near ? `${near[1]} of it` : x < 1 ? `about ${Math.round(x * 100)}% of it` : `about ${Math.round(x * 4) / 4} times the recipe`; };
 const TAG = { egg: 'egg', dairy: 'dairy', fish: 'fish', shellfish: 'shellfish', nut: 'tree nuts', peanut: 'peanuts', sesame: 'sesame', soy: 'soy', gluten: 'bread, flour or pasta', meat: 'meat', beef: 'beef', pork: 'pork', lamb: 'lamb', alcohol: 'alcohol', honey: 'honey', corn: 'cornstarch' };
 function recipe(i) {
-  const { recipe: r, day, meal, portion } = currentMeals()[i];
+  const m = currentMeals()[i], { recipe: r, day, meal, portion } = m;
   const n = Object.fromEntries(Object.entries(r.nutrition).map(([k, v]) => [k, v * portion]));
-  const part = (r.size * portion * s.people) / r.helpings, swapped = r.items.filter((x) => x.instead);
+  const part = (r.size * portion * s.people) / r.helpings, swapped = r.items.filter((x) => x.instead), eats = +((r.per || 1) * (r.size || 1) * portion).toFixed(1);
   $('#recipe').innerHTML = `${shut}${r.sourced ? `<img class="photo" src="./photos/${r.id}.jpg" alt="${esc(r.name)}" width="350" height="350">` : ''}<p class="fine">${day} ${meal.toLowerCase()}${takes(r) ? `, ${takes(r).toLowerCase()}` : ''}</p><h2 id="recipe-name">${esc(r.name)}</h2>
-    <p class="fine">${r.sourced ? `Recipe from <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a>, collected by <a href="https://www.themealdb.com/meal/${r.id.slice(1)}" target="_blank" rel="noopener">TheMealDB</a>` : 'Our own simple idea, not a published recipe'}</p>
+    <p class="fine">${!r.sourced ? 'Our own simple idea, not a published recipe' : r.by === 'ogl' ? `<a href="${esc(r.source)}" target="_blank" rel="noopener">See the original recipe</a>. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.` : `Recipe from <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a>${r.by === 'mdb' ? `, collected by <a href="https://www.themealdb.com/meal/${r.id.slice(1)}" target="_blank" rel="noopener">TheMealDB</a>` : ''}`}</p>
     <div class="tabs" role="tablist"><button type="button" role="tab" id="tab-ings" aria-controls="ings" aria-selected="true" data-part="ings">Ingredients</button><button type="button" role="tab" id="tab-steps" aria-controls="steps" aria-selected="false" tabindex="-1" data-part="steps">Instructions</button></div>
     <div id="ings" role="tabpanel" aria-labelledby="tab-ings"><h3>For ${people(s.people)}</h3>
-      <ul class="ings">${r.items.map((x) => `<li><b>${amount(x.amt * portion * s.people, x.unit)}</b><span>${x.name}${x.said ? `<small>${x.instead ? `Instead of ${x.instead.toLowerCase()}, for your food rules. ` : ''}Full recipe: ${esc(x.said)}</small>` : ''}</span></li>`).join('')}</ul>
-      ${r.sourced ? `<p class="fine">${Math.abs(part - 1) < 0.08 ? 'This is the full recipe.' : `The full recipe makes about ${r.helpings} helping${r.helpings > 1 ? 's' : ''}, so you’re making ${share(part)}.`} Salt, pepper and water aren’t listed.</p>` : ''}
+      <ul class="ings">${r.items.map((x) => `<li><b>${about(x.id, x.amt * portion * s.people)}</b><span>${x.name}${x.piece ? `<small>About ${weight(x.amt * portion * s.people * x.piece.oz)}</small>` : ''}${x.said ? `<small>${x.instead ? `Instead of ${x.instead.toLowerCase()}, for your food rules. ` : ''}Full recipe: ${esc(x.said)}</small>` : ''}</span></li>`).join('')}</ul>
+      ${r.sourced ? `<p class="fine">${Math.abs(part - 1) < 0.08 ? 'This is the full recipe.' : `The full recipe serves ${r.serves}, so you’re making ${share(part)}.`} Salt, pepper and water aren’t listed.</p>` : ''}
       <h3>Nutrition per person</h3><dl class="facts">${[['Calories', n.kcal, ''], ['Protein', n.protein, ' g'], ['Carbs', n.carbs, ' g'], ['Fat', n.fat, ' g'], ['Fiber', n.fiber, ' g'], ['Sugar', n.sugar, ' g'], ['Sodium', n.sodium, ' mg']].map(([k, v, u]) => `<div><dt>${k}</dt><dd>${Math.round(v)}${u}</dd></div>`).join('')}</dl>
-      <p class="fine">Our estimate from the ingredients${r.sourced ? ', not from the recipe’s author' : ''}.</p></div>
+      <p class="fine">${r.facts ? `From the recipe’s publisher${eats > 1.05 || eats < 0.95 ? `, for ${eats} of its servings` : ''}${swapped.length || r.items.length < r.ings.length ? ', adjusted for your food rules' : ''}.${r.facts.sodium == null ? ' Sodium is added up from the ingredients.' : ''}` : 'Added up from the ingredients.'}</p></div>
     <div id="steps" role="tabpanel" aria-labelledby="tab-steps" hidden>
       ${r.sourced && Math.abs(part - 1) >= 0.08 ? `<p class="note">These steps are for the full recipe. You’re making ${share(part)}, so use the amounts under Ingredients.</p>` : ''}
       ${swapped.length ? `<p class="note">For your food rules, use ${swapped.map((x) => `${x.name.toLowerCase()} where the steps say ${x.instead.toLowerCase()}`).join(', and ')}.</p>` : ''}
       ${r.also ? `<p class="note">The steps also mention ${r.also.map((x) => TAG[x]).join(', ')}, which isn’t in the recipe’s ingredient list or on your grocery list.</p>` : ''}
-      <div class="how">${r.sourced ? '<p role="status">Getting the instructions…</p>' : `<ol><li>${r.prep}</li><li>${r.how[r.method]}</li><li>${r.end}</li></ol>`}</div></div>`;
+      <div class="how">${r.steps ? `<ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${r.by === 'ef' ? `<p class="fine">Shortened in our own words. Full version: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a></p>` : ''}` : r.sourced ? '<p role="status">Getting the instructions…</p>' : `<ol><li>${r.prep}</li><li>${r.how[r.method]}</li><li>${r.end}</li></ol>`}</div></div>
+    <div class="ways"><button type="button" class="${m.made ? 'quiet' : 'go'}" data-done="${i}">${m.made ? 'Not made after all' : 'Mark as done'}</button></div>`;
   $('#recipe').showModal();
   $('#recipe').scrollTop = 0;
-  if (r.sourced) loadSteps(r);
+  if (r.sourced && !r.steps) loadSteps(r);
 }
-// The instructions belong to their authors, so they are read from TheMealDB when you open a recipe, not stored in this app.
+// TheMealDB’s instructions belong to their authors, so they are read from TheMealDB when you open a recipe, not stored in this app.
 const loaded = {};
 async function loadSteps(r) {
   const box = $('#steps .how'), link = `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a>`;
@@ -344,56 +354,69 @@ async function loadSteps(r) {
   }
 }
 
+// A dish you made: its ingredients come out of your kitchen. Pressing again puts them back.
+function toggleDone(i) {
+  const meals = currentMeals(), m = meals[i], ticked = Object.keys(s.bought).length;
+  Object.assign(s, m.made ? uncook(s, i) : cook(facts(), meals, i));
+  save();
+  const y = scrollY, more = Object.keys(s.bought).length - ticked;
+  $('#recipe').close();
+  plan();
+  scrollTo(0, y);
+  $(`[data-done="${i}"]`)?.focus({ preventScroll: true });
+  say(m.made ? `${m.recipe.name} is back on your list, and so are its ingredients.` : `Done. We took its ingredients out of your kitchen${more > 0 ? ` and ticked off ${more} grocer${more > 1 ? 'ies' : 'y'} it needed` : ''}.`);
+}
 function finish() {
-  const meals = currentMeals(), lines = cartFor(meals, facts()).lines;
+  const meals = currentMeals(), lines = cartFor(meals, facts()).lines, open = meals.map((m, i) => ({ ...m, i })).filter((m) => m.portion && !m.made), fresh = open.length === meals.filter((m) => m.portion).length;
   $('#finish').innerHTML = `${shut}<h2 id="finish-name">Finish this week</h2>
-    <p class="sub">We’ll work out what’s left in your kitchen and plan next week around it.</p>
-    <form data-week><fieldset class="cooked"><legend>Which of these did you make?</legend>${meals.map((m, i) => (m.portion ? `<label><input type="checkbox" name="cooked" value="${i}" checked><span>${esc(m.recipe.name)}<small>${m.day} ${m.meal.toLowerCase()}</small></span></label>` : '')).join('')}</fieldset>
-    <p class="fine">${!lines.length ? 'There was nothing to buy this week.' : s.got.length ? `You ticked ${s.got.length} of ${lines.length} groceries, so we’ll count only those as bought.` : 'You haven’t ticked any groceries, so we’ll count the whole list as bought.'} You can correct any amount afterward.</p>
+    <p class="sub">We’ll plan next week around what’s left in your kitchen.</p>
+    <form data-week>${open.length ? `<fieldset class="cooked"><legend>${fresh ? 'Which of these did you make?' : 'These aren’t marked done. Did you make any?'}</legend>${open.map((m) => `<label><input type="checkbox" name="cooked" value="${m.i}" ${fresh ? 'checked' : ''}><span>${esc(m.recipe.name)}<small>${m.day} ${m.meal.toLowerCase()}</small></span></label>`).join('')}</fieldset>` : '<p class="note">You made every dish.</p>'}
+    ${lines.length ? `<fieldset class="cooked"><legend>Groceries</legend><label><input type="checkbox" name="rest" ${Object.keys(s.bought).length ? '' : 'checked'}><span>I bought everything still on the list<small>${lines.length} item${lines.length > 1 ? 's aren’t' : ' isn’t'} ticked off</small></span></label></fieldset>
     <label class="shopped">When did you shop?<input type="date" name="shopped" value="${s.since || today()}" max="${today()}" required></label>
-    <p class="fine">We use this to tell when leftovers go bad.</p>
+    <p class="fine">We use this to tell when leftovers go bad.</p>` : ''}
     <div class="ways"><button class="go">Save and plan next week</button></div></form>`;
   $('#finish').showModal();
 }
 function finishWeek(form) {
-  const meals = currentMeals(), lines = cartFor(meals, facts()).lines.map((l) => l.id), old = s.plan;
-  const made = new Set([...form.querySelectorAll(':checked')].map((x) => +x.value));
-  s.pantry = afterWeek(meals.filter((m, i) => made.has(i)), meals, facts(), s.got.length ? s.got : lines, noon(form.elements.shopped.value));
-  s.plan = null;
-  s.got = [];
+  const meals = currentMeals(), old = s.plan, { rest, shopped } = form.elements, day = shopped ? noon(shopped.value) : new Date();
+  if (rest?.checked) for (const l of cartFor(meals, facts()).lines) Object.assign(s, buy(facts(), l, day));
+  for (const x of form.querySelectorAll('[name=cooked]:checked')) Object.assign(s, cook(facts(), currentMeals(), +x.value, day));
+  Object.assign(s, { plan: null, bought: {}, made: {} });
   save();
   $('#finish').close();
+  $('.plan').dataset.tab = 'week';
   plan(old);
   scrollTo(0, 0);
   say('Leftovers saved. Here’s next week.');
 }
 
 function compare() {
-  const meals = currentMeals();
+  const meals = currentMeals(), { budget } = facts();
   compared = compareStores(s, priceBook, meals);
   const now = compared.find((x) => x.store.id === s.store), best = compared[0];
   // The comparison looks harder than the first try did, so pass on a lower figure for this store.
-  if (!meals && now.total > s.budget && now.total < cartFor(cheapestWeek, facts()).total) stuck({ cheapest: Math.ceil(now.total / 5) * 5, week: now.week });
+  if (!meals && now.total > budget && now.total < cartFor(cheapestWeek, facts()).total) stuck({ cheapest: Math.ceil(now.total / 5) * 5, week: now.week });
   const gap = (x) => { const d = Math.ceil(now.total) - Math.ceil(x.total); return x === now ? 'your store now' : d ? `${money(Math.abs(d), false)} ${d > 0 ? 'less' : 'more'}` : 'about the same'; };
   $('#stores').innerHTML = `${shut}<h2 id="stores-name">${best === now ? `${storeName()} is already your cheapest` : `${best.store.name} is your cheapest`}</h2>
-    <p class="sub">${meals ? 'The same meals, priced at each store.' : `The cheapest week at each store. ${best.total > s.budget ? 'None of them fit' : `${compared.filter((x) => x.total <= s.budget).length} fit`} your ${money(s.budget, false)} budget.`} All your other answers stay as they are.</p>
-    <ol class="compare">${compared.map((x) => `<li><button type="button" data-pick="${x.store.id}" ${x === now ? 'aria-current="true"' : ''}><span><b translate="no">${x.store.name}</b><small>${gap(x)}${x.store.bulk ? ', needs a membership' : ''}</small></span><span><b>${money(Math.ceil(x.total), false)}</b><small>${x.total <= s.budget ? 'in budget' : 'over budget'}</small></span></button></li>`).join('')}</ol>
+    <p class="sub">${meals ? Object.keys(s.bought).length ? 'What’s left to buy for the same meals, priced at each store.' : 'The same meals, priced at each store.' : `The cheapest week at each store. ${best.total > budget ? 'None of them fit' : `${compared.filter((x) => x.total <= budget).length} fit`} your ${money(s.budget, false)} budget.`} All your other answers stay as they are.</p>
+    <ol class="compare">${compared.map((x) => `<li><button type="button" data-pick="${x.store.id}" ${x === now ? 'aria-current="true"' : ''}><span><b translate="no">${x.store.name}</b><small>${gap(x)}${x.store.bulk ? ', needs a membership' : ''}</small></span><span><b>${money(Math.ceil(x.total), false)}</b><small>${x.total <= budget ? 'in budget' : 'over budget'}</small></span></button></li>`).join('')}</ol>
     <p class="fine">Based on each chain’s typical prices${Object.values(s.mine).some((m) => Object.keys(m).length) ? ' and the prices you corrected' : ''}, so treat these as estimates. Some of these stores may not be near you.</p>`;
   $('#stores').showModal();
 }
 function pickStore(id) {
-  const { week, total } = compared.find((x) => x.store.id === id), same = currentMeals();
+  const { week, total } = compared.find((x) => x.store.id === id), same = currentMeals(), { budget } = facts();
   $('#stores').close();
   if (id === s.store && same) return;
+  const { bought, made } = s;
   answer({ store: id, branch: null });
-  if (total <= s.budget) keep(same || makePlan(facts()).meals || week);
+  if (total <= budget) { keep(same || makePlan(facts()).meals || week); if (same) { Object.assign(s, { bought, made }); save(); } }
   if (location.hash === '#plan') show();
   say(`Now shopping at ${storeName()}.`);
 }
 
 async function copyMenu() {
   const meals = currentMeals();
-  const { text, html } = menuFor(meals, { store: store().name, budget: money(s.budget, false), total: money(cartFor(meals, facts()).total), people: people(s.people) });
+  const { text, html } = menuFor(meals, { store: store().name, budget: money(s.budget, false), total: money(cartFor(meals, facts()).total + spent(s)), people: people(s.people) });
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
     say('Menu copied. Paste it anywhere.');
@@ -470,7 +493,16 @@ document.addEventListener('input', (e) => {
   if (['coffee', 'snacks', 'kcal'].includes(name)) answer({ [name]: +value });
   if (['shakes', 'weight', 'active'].includes(name)) { answer({ [name]: value }); $('.goal').textContent = goalText(); }
   if (name === 'tools') kitchen?.set(value, checked);
-  if (name === 'got') { s.got = toggled(s.got, value, checked); save(); tally(); }
+  if (name === 'got') {
+    const line = checked && cartFor(currentMeals(), facts()).lines.find((l) => l.id === value);
+    Object.assign(s, line ? buy(facts(), line) : unbuy(s, value));
+    save();
+    const list = $('.list').scrollTop, y = scrollY;
+    plan();
+    $('.list').scrollTop = list;
+    scrollTo(0, y);
+    $(`[name=got][value="${value}"]`)?.focus({ preventScroll: true });
+  }
   if (name === 'findhome') {
     const q = value.trim().toLowerCase().replace(/(es|s)$/, '');
     const hits = q.length < 2 ? [] : Object.values(FOOD).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q)).slice(0, 12);
@@ -513,6 +545,7 @@ document.addEventListener('click', (e) => {
   if (d.part) showPart(d.part);
   if (d.again) loadSteps(RECIPES.find((x) => x.id === d.again));
   if ('finish' in d) finish();
+  if (d.done) toggleDone(+d.done);
   if (d.add) { const f = FOOD[d.add]; setPantry(f.id, { amt: (s.pantry[f.id]?.amt || 0) + (f.per > 1 ? f.per : 1), by: freshUntil(f.id) }); $('[name=findhome]').value = ''; $('.add').innerHTML = ''; $('[name=findhome]').focus(); say(`Added ${f.name.toLowerCase()}. Adjust the amount if you have more or less.`); }
   for (const [key, sign] of [['more', 1], ['less', -1]]) if (d[key]) {
     const amt = s.pantry[d[key]].amt + sign * pantryStep(FOOD[d[key]]);
@@ -529,7 +562,16 @@ document.addEventListener('click', (e) => {
   if (d.pick) pickStore(d.pick);
   if ('forget' in d) setMine(b.form.dataset.id, null);
   if ('retry' in d) { live = null; plan(); }
-  if ('shuffle' in d) { const old = s.plan; s.plan = null; plan(old); say('New week ready.'); $('[data-shuffle]')?.focus(); }
+  if ('shuffle' in d) {
+    const out = makePlan({ ...facts(), since: null }, Math.random, s.plan);
+    // With groceries already bought, there may be too little budget left for a different week. Then this one stays.
+    if (!out.meals && Object.keys(s.bought).length) return say('There isn’t enough budget left for a different week. Try swapping single dishes.');
+    const old = s.plan; s.plan = null;
+    if (out.meals) keep(out.meals);
+    plan(old);
+    say('New week ready.');
+    $('[data-shuffle]')?.focus();
+  }
   if (d.swap) {
     const next = swapMeal(currentMeals(), +d.swap, facts());
     if (!next) return say('No other meal fits your rules and budget here.');
@@ -548,6 +590,13 @@ document.addEventListener('click', (e) => {
   if (d.fix === 'prefs') { answer({ prefs: s.prefs.filter((p) => p !== d.value) }); show(); }
 });
 
+// Weeks saved before 6.7.0 kept ticked groceries as a plain list. Move them into the kitchen.
+if (s.got) {
+  const got = s.got, meals = got.length && currentMeals();
+  if (meals) for (const l of cartFor(meals, facts()).lines) if (got.includes(l.id)) Object.assign(s, buy(facts(), l, s.since ? noon(s.since) : undefined));
+  delete s.got;
+  save();
+}
 addEventListener('hashchange', show);
 liveReady = await api('status').then((x) => x.live, () => false);
 show();
