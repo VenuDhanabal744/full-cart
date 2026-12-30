@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { grams } from '../scripts/recipes.js';
 import { foodFor } from '../scripts/ingredients.js';
-import { makePlan, buy, unbuy, cook, uncook, spent, atHome, freshUntil, fit, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
-import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES, CLUB } from './data.js';
+import { makePlan, buy, unbuy, cook, uncook, spent, atHome, freshUntil, fit, menuFor, ingredientsFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
+import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES, CLUB, AISLES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
 const all = PREFS.flatMap((g) => g.items);
@@ -272,6 +272,14 @@ test('the copied menu has the store, budget and every dish that is eaten', () =>
   const { text, html } = menuFor([meal('Monday', 'Dinner', 'Turkey chili'), meal('Monday', 'Snack', 'Walnuts', 0), meal('Friday', 'Lunch', 'Minestrone')], { store: 'Stop & Shop', budget: '$65', total: '$62.37', people: '2 people' });
   assert.equal(text, 'Weekly menu\n\nStore: Stop & Shop\nBudget: $65 (about $62.37 planned)\nFor: 2 people\n\nMonday\nDinner: Turkey chili\n\nFriday\nLunch: Minestrone');
   assert.ok(html.includes('<b>Store: Stop &amp; Shop</b>') && html.includes('<br>Dinner: Turkey chili<br>'));
+});
+
+test('the ingredients file lists what to buy by aisle, then what is at home', () => {
+  const about = { store: 'Costco', people: '1 person', total: '$12.60' };
+  const [first, second] = AISLES;
+  const text = ingredientsFor([{ aisle: second, name: 'B', detail: '2 lb, $7.00' }, { aisle: first, name: 'A', detail: '1 bag, $5.00' }], [{ name: 'Rice', detail: '4 cups' }], about);
+  assert.equal(text, `Ingredients list\n\nStore: Costco\nFor: 1 person\n\nTO BUY (about $12.60 with tax)\n\n${first}\n- A: 1 bag, $5.00\n\n${second}\n- B: 2 lb, $7.00\n\nALREADY AT HOME\n- Rice: 4 cups\n`);
+  assert.match(ingredientsFor([], [], about), /Nothing left to buy\.\n$/);
 });
 
 test('dishes only show up at meals they belong to', () => {

@@ -1,6 +1,6 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, freshUntil, isOld, buy, unbuy, cook, uncook, spent, noon, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, freshUntil, isOld, buy, unbuy, cook, uncook, spent, noon, compareStores, menuFor, ingredientsFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -278,6 +278,7 @@ function plan(avoid = []) {
       ${left < 0 || done ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
       ${COMPARE}
       <button type="button" class="quiet" data-copy>Copy menu</button>
+      <button type="button" class="quiet" data-export>Save ingredients list</button>
       <button type="button" class="quiet" data-finish>Finish this week</button></div>
     <div class="tabs" role="group" aria-label="Show">${press('week', 'Meals')}${press('list', 'Groceries')}${press('home', 'My ingredients')}</div>
     <section class="home" aria-label="My ingredients"><p class="fine">What’s in your kitchen now. Ticking a grocery adds it here, and marking a dish done takes out what it used. If an amount is off, change it.</p>${pantryPanel()}</section>
@@ -289,8 +290,8 @@ function plan(avoid = []) {
       <p class="tally"></p>
       ${source ? `<p class="source"><b>Prices:</b> ${source}. Tap any price to correct it.</p>` : ''}
       ${live?.error && wantsLive() ? `<p class="note">${esc(live.error)} Showing estimates for now. <button type="button" class="link" data-retry>Try again</button></p>` : ''}
-      ${AISLES.map((a) => { const L = cart.lines.filter((l) => l.aisle === a), B = Object.keys(s.bought).filter((id) => FOOD[id].aisle === a); return !L.length && !B.length ? '' : `<fieldset><legend>${a}</legend>${L.map((l) => `<div class="line"><label><input type="checkbox" name="got" value="${l.id}"><span>${l.name}<small>${packed(l.id, l.qty * l.at.units, l.at.pack, l.qty * l.at.per)}${l.at.units > 1 || l.at.club ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small>${l.piece ? `<small>Your recipes use ${about(l.id, l.amt)}</small>` : ''}${l.have ? `<small>You have ${about(l.id, l.have)}, this tops it up</small>` : ''}${l.over / l.at.per > 0.15 ? `<small>Leaves ${about(l.id, l.over)} for later</small>` : ''}</span></label>
-          <button type="button" class="cost" data-price="${l.id}" aria-label="${money(l.cost)}, correct the price of ${l.name}">${money(l.cost)}<small>${l.at.mine ? 'yours' : l.at.name ? 'live' : 'est.'}</small></button></div>`).join('')}${B.map((id) => { const x = s.bought[id]; return `<div class="line"><label><input type="checkbox" name="got" value="${id}" checked><span>${FOOD[id].name}<small>${packed(id, x.qty, x.pack, x.amt)}</small></span></label><span class="cost">${money(x.cost)}</span></div>`; }).join('')}</fieldset>`; }).join('')}
+      ${AISLES.map((a) => { const L = cart.lines.filter((l) => l.aisle === a), B = Object.keys(s.bought).filter((id) => FOOD[id].aisle === a); return !L.length && !B.length ? '' : `<fieldset><legend>${a}</legend>${L.map((l) => `<div class="line"><label><input type="checkbox" name="got" value="${l.id}"><span>${l.name}<small>${esc(packed(l.id, l.qty * l.at.units, l.at.pack, l.qty * l.at.per))}${l.at.units > 1 || l.at.club ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small>${l.piece ? `<small>Your recipes use ${about(l.id, l.amt)}</small>` : ''}${l.have ? `<small>You have ${about(l.id, l.have)}, this tops it up</small>` : ''}${l.over / l.at.per > 0.15 ? `<small>Leaves ${about(l.id, l.over)} for later</small>` : ''}</span></label>
+          <button type="button" class="cost" data-price="${l.id}" aria-label="${money(l.cost)}, correct the price of ${l.name}">${money(l.cost)}<small>${l.at.mine ? 'yours' : l.at.name ? 'live' : 'est.'}</small></button></div>`).join('')}${B.map((id) => { const x = s.bought[id]; return `<div class="line"><label><input type="checkbox" name="got" value="${id}" checked><span>${FOOD[id].name}<small>${esc(packed(id, x.qty, x.pack, x.amt))}</small></span></label><span class="cost">${money(x.cost)}</span></div>`; }).join('')}</fieldset>`; }).join('')}
       ${had.some((l) => !l.qty) ? `<h3>Already at home</h3><ul class="have">${had.filter((l) => !l.qty).map((l) => `<li>${l.name}<small>Using ${about(l.id, l.amt)} of ${about(l.id, l.have)}, good until ${goodUntil(s.pantry[l.id].by)}</small></li>`).join('')}</ul>` : ''}
       <dl>${paid ? `<dt>Bought</dt><dd>${money(paid / (1 + CUSHION))}</dd><dt>Still to buy</dt>` : '<dt>Subtotal</dt>'}<dd>${money(cart.subtotal)}</dd><dt>${CUSHION * 100}% for tax and changes</dt><dd>${money(total - total / (1 + CUSHION))}</dd><dt class="sum">Total</dt><dd class="sum">${money(total)}</dd></dl>
       <div class="finish"><button type="button" class="quiet" data-finish>Finish this week</button><p class="fine">When you’re done, we’ll plan the next week around what’s left.</p></div>
@@ -299,7 +300,7 @@ function plan(avoid = []) {
   tally();
 }
 // "2 × 1.5 lb pack, about 12 thighs"
-const packed = (id, n, pack, amt) => `${/^(1 )?(each|ea)$/i.test(pack) ? n : `${n} × ${esc(pack)}`}${FOOD[id].piece ? `, about ${pieces(FOOD[id], amt)}` : ''}`;
+const packed = (id, n, pack, amt) => `${/^(1 )?(each|ea)$/i.test(pack) ? n : `${n} × ${pack}`}${FOOD[id].piece ? `, about ${pieces(FOOD[id], amt)}` : ''}`;
 const doneButton = (m, i) => `<button type="button" class="quiet done" data-done="${i}" aria-pressed="${!!m.made}" aria-label="${m.made ? 'Undo done for' : 'Mark done:'} ${esc(m.recipe.name)}">Done</button>`;
 const tally = () => { const all = document.querySelectorAll('[name=got]'); $('.tally').textContent = `${[...all].filter((x) => x.checked).length} of ${all.length} in your cart`; };
 
@@ -425,6 +426,25 @@ async function copyMenu() {
     $('#menu').showModal();
     $('#menu textarea').select();
   }
+}
+
+async function saveIngredients() {
+  const cart = cartFor(currentMeals(), facts());
+  const buy = cart.lines.map((l) => ({ ...l, detail: `${packed(l.id, l.qty * l.at.units, l.at.pack, l.qty * l.at.per)}, ${money(l.cost)} (recipes use ${about(l.id, l.amt)})` }));
+  const home = Object.entries(s.pantry).filter(([id, x]) => FOOD[id] && !isOld(x)).map(([id, x]) => ({ name: FOOD[id].name, detail: `${about(id, x.amt)}, good until ${goodUntil(x.by)}` })).sort((a, b) => a.name.localeCompare(b.name));
+  const text = ingredientsFor(buy, home, { store: store().name, people: people(s.people), total: money(cart.total) });
+  // The leading mark tells Notepad and iPhone previews it is UTF-8, so × and ½ show correctly.
+  const file = new File(['\ufeff', text], `ingredients-${today()}.txt`, { type: 'text/plain' });
+  // Phones and tablets get the share sheet, because downloads are unreliable in an app opened from the home screen.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  say('Ingredients list saved.');
 }
 
 function editPrice(id) {
@@ -559,6 +579,7 @@ document.addEventListener('click', (e) => {
   if (d.price) editPrice(d.price);
   if ('compare' in d) compare();
   if ('copy' in d) copyMenu();
+  if ('export' in d) saveIngredients();
   if (d.pick) pickStore(d.pick);
   if ('forget' in d) setMine(b.form.dataset.id, null);
   if ('retry' in d) { live = null; plan(); }

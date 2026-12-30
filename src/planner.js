@@ -363,6 +363,18 @@ export function menuFor(meals, { store, budget, total, people }) {
   return { text: lines.map(([x]) => x).join('\n'), html: lines.map(([x, bold]) => (bold ? `<b>${esc(x)}</b>` : esc(x))).join('<br>') };
 }
 
+// The ingredients as a plain text file: what to buy by aisle, then what is already in the kitchen.
+export function ingredientsFor(buy, home, { store, people, total }) {
+  const row = ({ name, detail }) => `- ${name}: ${detail}`;
+  const out = ['Ingredients list', '', `Store: ${store}`, `For: ${people}`, '', buy.length ? `TO BUY (about ${total} with tax)` : 'Nothing left to buy.'];
+  for (const a of AISLES) {
+    const here = buy.filter((l) => l.aisle === a);
+    if (here.length) out.push('', a, ...here.map(row));
+  }
+  if (home.length) out.push('', 'ALREADY AT HOME', ...home.map(row));
+  return `${out.join('\n')}\n`;
+}
+
 // Another recipe for one slot that keeps the week under budget, or null.
 export function swapMeal(meals, index, s, random = Math.random) {
   const cur = meals[index];

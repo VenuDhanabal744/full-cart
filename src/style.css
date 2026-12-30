@@ -227,7 +227,7 @@ footer { padding: 12px var(--gutter) max(12px, env(safe-area-inset-bottom)); tex
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .intro .go { margin-bottom: 14px; }
 .rules a { display: inline-block; padding: 4px 0; }
-.intro [data-compare], .intro [data-copy], .intro [data-finish] { margin-top: 10px; }
+.intro [data-compare], .intro [data-copy], .intro [data-export], .intro [data-finish] { margin-top: 10px; }
 @media (min-width: 601px) { .intro .quiet[type] { margin: 0 6px 8px 0; } }
 #menu textarea { width: 100%; margin-top: 14px; padding: 12px; border: 1px solid #cfcfca; border-radius: 10px; font: inherit; resize: vertical; }
 
