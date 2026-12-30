@@ -188,6 +188,8 @@ export function uncook(s, i) {
   for (const id of m.auto) if (bought[id]) ({ pantry, bought } = unbuy({ pantry, bought }, id));
   return { pantry, bought, made };
 }
+// Start fresh: nothing at home, so nothing ticked off either. Dishes already made stay made, but undoing one brings no food back.
+export const emptyKitchen = (s) => ({ pantry: {}, bought: {}, made: Object.fromEntries(Object.keys(s.made).map((i) => [i, { used: {}, auto: [] }])) });
 export const spent = (s) => Object.values(s.bought || {}).reduce((t, b) => t + b.cost, 0) * (1 + CUSHION);
 
 // How much of each food these meals still take. Meals already made have had theirs.

@@ -1,6 +1,6 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, freshUntil, isOld, buy, unbuy, cook, uncook, spent, noon, compareStores, menuFor, ingredientsFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, freshUntil, isOld, buy, unbuy, cook, uncook, spent, noon, compareStores, menuFor, ingredientsFor, emptyKitchen, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -158,7 +158,7 @@ const pantryPanel = () => `<div class="pantry">${pantryView()}</div>
 function pantryView() {
   const list = Object.entries(s.pantry).map(([id, x]) => ({ ...x, f: FOOD[id] })).filter((x) => x.f).sort((a, b) => a.by.localeCompare(b.by));
   if (!list.length) return '<p class="fine">Nothing added yet.</p>';
-  return `<ul>${list.map(({ f, amt, by }) => { const old = isOld({ by }); return `<li class="${old ? 'old' : ''}"><span><b>${f.name}</b><small>${old ? `Past its best since ${goodUntil(by)}, so we’re not counting on it` : `Good until about ${goodUntil(by)}`}</small></span>
+  return `<button type="button" class="quiet" data-clear>Clear all ingredients</button><ul>${list.map(({ f, amt, by }) => { const old = isOld({ by }); return `<li class="${old ? 'old' : ''}"><span><b>${f.name}</b><small>${old ? `Past its best since ${goodUntil(by)}, so we’re not counting on it` : `Good until about ${goodUntil(by)}`}</small></span>
     <span class="amount">${f.aisle === AISLES[1] && by < freshUntil('milk') ? `<button type="button" class="quiet" data-froze="${f.id}" aria-label="${f.name} is in the freezer">${old ? 'I froze it in time' : 'Freeze'}</button>` : ''}${old ? (f.aisle === AISLES[1] ? '' : `<button type="button" class="quiet" data-fresh="${f.id}" aria-label="${f.name} is still good">Still good</button>`) : `<button type="button" data-less="${f.id}" aria-label="Less ${f.name.toLowerCase()}">−</button><output>${about(f.id, amt)}</output><button type="button" data-more="${f.id}" aria-label="More ${f.name.toLowerCase()}">+</button>`}
     <button type="button" data-gone="${f.id}" aria-label="Remove ${f.name.toLowerCase()}">×</button></span></li>`; }).join('')}</ul>`;
 }
@@ -355,6 +355,24 @@ async function loadSteps(r) {
   }
 }
 
+// A week built around leftovers can cost far too much without them.
+const needsLeftovers = () => { const meals = currentMeals(); return !!meals && cartFor(meals, { ...facts(), ...emptyKitchen(s) }).total > s.budget; };
+function askClear() {
+  const n = Object.keys(s.pantry).length, ticked = Object.keys(s.bought).length;
+  $('#clear').innerHTML = `${shut}<h2 id="clear-name">Clear all ingredients?</h2>
+    <p class="sub">This removes ${n === 1 ? 'the 1 food' : `all ${n} foods`} you have at home${ticked ? ' and unticks your groceries' : ''}. You can’t undo it.${needsLeftovers() ? ' This week relies on that food, so we’ll plan a new one that fits your budget.' : s.plan ? ' Your meals stay, but your grocery list may cost more.' : ''}</p>
+    <div class="ways"><button type="button" class="go" data-cleared>Clear all</button><button type="button" class="quiet" data-keep>Keep them</button></div>`;
+  $('#clear').showModal();
+}
+function clearKitchen() {
+  const replan = needsLeftovers();
+  Object.assign(s, emptyKitchen(s), replan && { plan: null, made: {} });
+  save();
+  $('#clear').close();
+  if (document.body.dataset.step === 'plan') plan(); else $('.pantry').innerHTML = pantryView();
+  $('[name=findhome]').focus({ preventScroll: true });
+  say(`Cleared. ${replan ? 'Your new week starts fresh.' : 'You’re starting fresh.'}`);
+}
 // A dish you made: its ingredients come out of your kitchen. Pressing again puts them back.
 function toggleDone(i) {
   const meals = currentMeals(), m = meals[i], ticked = Object.keys(s.bought).length;
@@ -576,6 +594,9 @@ document.addEventListener('click', (e) => {
   // Checked by eye: trust it for a few more days, then ask again.
   if (d.fresh) { const day = new Date(); day.setDate(day.getDate() + 4); setPantry(d.fresh, { by: day.toLocaleDateString('en-CA') }); $(`[data-more="${d.fresh}"]`).focus(); }
   if (d.gone) { setPantry(d.gone, null); $('[name=findhome]').focus(); }
+  if ('clear' in d) askClear();
+  if ('keep' in d) $('#clear').close();
+  if ('cleared' in d) clearKitchen();
   if (d.price) editPrice(d.price);
   if ('compare' in d) compare();
   if ('copy' in d) copyMenu();

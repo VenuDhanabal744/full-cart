@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { grams } from '../scripts/recipes.js';
 import { foodFor } from '../scripts/ingredients.js';
-import { makePlan, buy, unbuy, cook, uncook, spent, atHome, freshUntil, fit, menuFor, ingredientsFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
+import { makePlan, buy, unbuy, cook, uncook, spent, atHome, freshUntil, fit, menuFor, ingredientsFor, emptyKitchen, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
 import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES, CLUB, AISLES } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
@@ -276,6 +276,18 @@ test('the copied menu has the store, budget and every dish that is eaten', () =>
   const { text, html } = menuFor([meal('Monday', 'Dinner', 'Turkey chili'), meal('Monday', 'Snack', 'Walnuts', 0), meal('Friday', 'Lunch', 'Minestrone')], { store: 'Stop & Shop', budget: '$65', total: '$62.37', people: '2 people' });
   assert.equal(text, 'Weekly menu\n\nStore: Stop & Shop\nBudget: $65 (about $62.37 planned)\nFor: 2 people\n\nMonday\nDinner: Turkey chili\n\nFriday\nLunch: Minestrone');
   assert.ok(html.includes('<b>Store: Stop &amp; Shop</b>') && html.includes('<br>Dinner: Turkey chili<br>'));
+});
+
+test('clearing the kitchen puts everything back on the list, and undoing a dish brings no food back', () => {
+  let s = { ...base, pantry: { rice: { amt: 5, by: '2099-01-01' } }, bought: {}, made: {} };
+  const { meals } = makePlan(s), fresh = cartFor(meals, { ...s, pantry: {} });
+  for (const l of cartFor(meals, s).lines) s = { ...s, ...buy(s, l) };
+  s = { ...s, ...cook(s, meals, 0) };
+  s = { ...s, ...emptyKitchen(s) };
+  assert.deepEqual([s.pantry, spent(s), Object.keys(s.made)], [{}, 0, ['0']]);
+  s = { ...s, ...uncook(s, 0) };
+  assert.deepEqual([s.pantry, s.made], [{}, {}]);
+  assert.deepEqual(cartFor(meals, s).lines.map((l) => [l.id, l.qty]), fresh.lines.map((l) => [l.id, l.qty]));
 });
 
 test('the ingredients file lists what to buy by aisle, then what is at home', () => {
