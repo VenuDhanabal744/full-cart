@@ -1,4 +1,4 @@
-import { STORES, DAYS, MEALS, PREFS, FOOD, RECIPES, AISLES } from './data.js';
+import { STORES, DAYS, MEALS, PREFS, FOOD, RECIPES, AISLES, CLUB, keeps } from './data.js';
 
 export const CUSHION = 0.05; // held back for tax and price drift
 const CERTIFIED = 1.3; // halal and kosher certified meat costs roughly 30% more
@@ -12,22 +12,25 @@ const HAVE = { powder: ['whey', 'pea'], coffee: ['coffee'] }; // things you can 
 const PORTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const MOST_SNACKS = 4;
 // What makes two dishes feel alike even under different names.
-export const STYLE = new Set(['curry', 'chili', 'pasta', 'gfpasta', 'noodles', 'gnocchi', 'rice', 'couscous', 'tortilla', 'corntort', 'pita', 'bun', 'bread', 'oats', 'pesto', 'marinara', 'gochujang', 'miso', 'tahini', 'cocomilk']);
+export const STYLE = new Set(['curry', 'chili', 'pasta', 'gfpasta', 'macaroni', 'noodles', 'eggnoodles', 'redcurry', 'baguette', 'puffpastry', 'piecrust', 'eggplant', 'gnocchi', 'rice', 'couscous', 'tortilla', 'corntort', 'pita', 'bun', 'bread', 'oats', 'pesto', 'marinara', 'gochujang', 'miso', 'tahini', 'cocomilk']);
 export const proteinGoal = (s) => (s.shakes === 'auto' ? Math.round((s.weight / 2.2046) * s.active / 5) * 5 : 0);
 
 // Returns the recipe fitted to these answers (stand-ins applied, toppings dropped), or null if it cannot fit.
-export function fit(recipe, { prefs, tools, dislikes }) {
+// The sources don't say how big a helping is, so a smaller one is tried when the usual one breaks a rule.
+export const fit = (recipe, s) => fitAt(recipe, s, 1) || (recipe.sourced ? fitAt(recipe, s, 0.75) : null);
+function fitAt(recipe, { prefs, tools, dislikes }, size) {
   const method = Object.keys(recipe.how).find((m) => !m || m.split('+').every((t) => tools.includes(t)));
   if (method === undefined) return null;
 
   const banned = new Set([...dislikes, ...prefs.flatMap((p) => PREF[p].ban || [])]);
+  if (recipe.also?.some((t) => banned.has(t))) return null; // the original steps mention it, even though the ingredient list doesn't
   const allowed = (f) => !banned.has(f.id) && ![...f.tags].some((t) => banned.has(t));
   const resolve = () => {
     const items = [];
-    for (const { id, amt, opt } of recipe.ings) {
+    for (const { id, amt, opt, said } of recipe.ings) {
       let f = FOOD[id];
       while (f && !allowed(f)) f = FOOD[f.swap];
-      if (f) items.push({ ...f, amt });
+      if (f) items.push({ ...f, amt: amt * size, said, ...(f.id !== id && { instead: FOOD[id].name }) });
       else if (!opt) return null;
     }
     return items;
@@ -50,7 +53,7 @@ export function fit(recipe, { prefs, tools, dislikes }) {
   // The smallest and largest helping that still follows every rule.
   const lo = passes(PORTIONS[0]) ? PORTIONS[0] : 1;
   const tooBig = PORTIONS.findIndex((p) => p > 1 && !passes(p));
-  return { ...recipe, items, nutrition, method, lo, hi: tooBig < 0 ? 2 : PORTIONS[tooBig - 1] };
+  return { ...recipe, size, items, nutrition, method, lo, hi: tooBig < 0 ? 2 : PORTIONS[tooBig - 1] };
 }
 
 // Every dish served at a meal comes through here, so this is what keeps breakfast off the dinner table.
@@ -126,30 +129,63 @@ function shelf(s) {
     // Real prices win: your own corrections, then the store's live ones. Live meat isn't certified, so halal and kosher keep the estimate.
     const real = s.prices?.[f.id];
     if (real && (real.mine || !(certified && f.tags.has('meat')))) return { units: 1, ...real };
+    const extra = certified && f.tags.has('meat') ? CERTIFIED : 1, club = store.bulk && CLUB[f.id];
+    if (club) return { per: club.per, price: Math.round(club.price * extra * 100) / 100, units: 1, pack: club.pack, club: true };
     return {
-      // Club stores sell roughly triple packs at about a quarter off.
+      // Without a known club pack, assume roughly a triple pack at about a quarter off.
       per: f.per * (store.bulk ? 3 : 1),
-      price: Math.round(f.price * store.level * (store.bulk ? 2.25 : 1) * (certified && f.tags.has('meat') ? CERTIFIED : 1) * 100) / 100,
+      price: Math.round(f.price * store.level * (store.bulk ? 2.25 : 1) * extra * 100) / 100,
       units: store.bulk ? 3 : 1,
       pack: f.pack,
     };
   };
 }
-const packs = (need, per) => Math.ceil(need / per - 1e-6);
+const packs = (need, per) => Math.max(0, Math.ceil(need / per - 1e-6));
+
+// --- what is already at home. s.pantry: { food id: { amt, by } }, by being the last day it should still be good.
+const dayFrom = (date, n) => { const d = new Date(date); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
+export const freshUntil = (id, today = new Date()) => dayFrom(today, keeps(id));
+export const isOld = (item, today = new Date()) => item.by < dayFrom(today, 0);
+export const noon = (day) => new Date(`${day}T12:00`);
+// Amount at home that is still good. Anything past its day is never counted on for a meal.
+// s.since is the day the week was planned, so the list doesn't shift when something expires halfway through.
+// shortcut: checks that food is good when the week starts, not on the day it is cooked; the list shows the date. Plan by day if that isn't enough.
+export const atHome = (s, id) => { const p = s.pantry?.[id]; return p && !isOld(p, s.since ? noon(s.since) : new Date()) ? p.amt : 0; };
+
+// What is at home after a week: what you had, plus the packs you bought, minus what you cooked.
+// Shelf life runs from the day you shopped, not the day you finish the week.
+export function afterWeek(cooked, planned, s, bought, shopped = new Date()) {
+  const used = new Map(cartFor(cooked, s).used), left = { ...s.pantry };
+  for (const l of cartFor(planned, s).lines) {
+    if (!bought.includes(l.id)) continue;
+    const had = atHome(s, l.id);
+    // Old and new get mixed on the shelf, so go by the new pack, which is most of it.
+    left[l.id] = { amt: had + l.qty * l.at.per, by: freshUntil(l.id, shopped) };
+  }
+  for (const [id, amt] of used) {
+    if (!left[id] || isOld(left[id], shopped)) continue;
+    // A sliver under 2% of a pack is a rounding crumb, not food.
+    const rest = left[id].amt - amt;
+    if (rest > FOOD[id].per * 0.02) left[id] = { ...left[id], amt: +rest.toFixed(3) }; else delete left[id];
+  }
+  return left;
+}
 
 // The grocery list: whole packs only, because that is what you pay for.
 export function cartFor(meals, s) {
   const onShelf = shelf(s);
   const need = new Map();
   for (const m of meals) for (const i of m.recipe.items) if (m.portion !== 0) need.set(i.id, (need.get(i.id) || 0) + i.amt * (m.portion ?? 1) * s.people);
-  const lines = [...need].map(([id, amt]) => {
-    const at = onShelf(FOOD[id]);
-    const qty = packs(amt, at.per);
-    return { ...FOOD[id], amt, qty, at, cost: qty * at.price };
-  }).filter((l) => !l.at.owned).sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name));
+  const all = [...need].map(([id, amt]) => {
+    const at = onShelf(FOOD[id]), have = atHome(s, id);
+    const qty = packs(amt - have, at.per);
+    return { ...FOOD[id], amt, have, qty, at, cost: qty * at.price, over: have + qty * at.per - amt };
+  }).filter((l) => !l.at.owned);
+  const lines = all.filter((l) => l.qty).sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name));
   const subtotal = lines.reduce((t, l) => t + l.cost, 0);
   const cushion = subtotal * CUSHION;
-  return { lines, subtotal, cushion, total: subtotal + cushion };
+  // home: needed this week but already in the kitchen.
+  return { lines, home: all.filter((l) => !l.qty), used: need, subtotal, cushion, total: subtotal + cushion };
 }
 
 // Simulated annealing over which recipe fills each slot. variety = 0 looks only for the cheapest week.
@@ -159,6 +195,9 @@ function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
   const ids = Object.keys(FOOD);
   const at = Object.fromEntries(ids.map((id, i) => [id, i]));
   const info = ids.map((id) => onShelf(FOOD[id]));
+  const have = ids.map((id) => atHome(s, id));
+  // Food that spoils within two weeks is worth twice as much used up as food that keeps.
+  const soon = dayFrom(new Date(), 14), save = ids.map((id, i) => (have[i] ? (FOOD[id].price / FOOD[id].per) * (s.pantry[id].by <= soon ? 2 : 1) : 0));
   const small = new Set(RECIPES.filter((r) => 'csp'.includes(r.slot)).map((r) => r.id));
   const spicy = s.prefs.includes('spicy');
   // A fresh taste for each search, so equally good weeks don't always settle on the same dishes.
@@ -194,19 +233,23 @@ function search(list, pools, s, variety, random, { start, avoid = [] } = {}) {
     for (const k in times) if (!small.has(k)) fun += 12 * (times[k] - 1) ** 1.5;
     for (const k in mains) fun += 1.5 * (mains[k] - 1);
     for (const k in styles) fun += 4 * (styles[k] - 1);
-    let cost = 0, eaten = 0; // eaten: the share of each pack that ends up on a plate
-    for (let i = 0; i < need.length; i++) if (need[i]) { cost += packs(need[i], info[i].per) * info[i].price; eaten += need[i] / info[i].per * info[i].price; }
+    let cost = 0, eaten = 0, saved = 0; // eaten: the share of each pack that ends up on a plate. saved: value used from home.
+    for (let i = 0; i < need.length; i++) if (need[i]) {
+      cost += packs(need[i] - have[i], info[i].per) * info[i].price;
+      if (info[i].price) eaten += need[i] / info[i].per * info[i].price;
+      saved += Math.min(need[i], have[i]) * save[i];
+    }
     cost *= 1 + CUSHION;
     const over = Math.max(0, cost - s.budget);
     // Money left over should buy better food, not leftovers: reward what gets eaten, up to most of the budget.
     const unspent = Math.max(0, s.budget * 0.85 - eaten) / s.budget;
-    return missed + (variety ? fun + unspent * 100 + (cost - eaten) * 0.05 + (over ? 60 + over * 10 : 0) : cost);
+    return missed + (variety ? fun + unspent * 100 + Math.max(0, cost - eaten) * 0.05 - saved * 1.5 + (over ? 60 + over * 10 : 0) : cost);
   };
   const pick = (a) => a[Math.floor(random() * a.length)];
   const cur = start ? [...start] : list.map((x) => pick(pools[slotOf(x.meal)]));
   groups.forEach((_, d) => planDay(d, cur));
   let now = score(cur), best = [...cur], bestScore = now;
-  const N = (7000 + Math.max(0, list.length - 21) * 150) * (variety ? 1 : 1.6);
+  const N = (Math.max(7000, 24000 - list.length * 1000) + Math.max(0, list.length - 21) * 150) * (variety ? 1 : 1.6);
   for (let n = 0; n < N; n++) {
     const i = Math.floor(random() * cur.length), old = cur[i];
     cur[i] = pick(pools[slotOf(list[i].meal)]);

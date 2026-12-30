@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePlan, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
-import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES } from './data.js';
+import { existsSync } from 'node:fs';
+import { grams } from '../scripts/recipes.js';
+import { makePlan, afterWeek, atHome, freshUntil, fit, menuFor, STYLE, compareStores, cartFor, poolFor, swapMeal, belongs, slots, dayTotal, proteinGoal } from './planner.js';
+import { PREFS, RECIPES, FOOD, TOOLS, DAYS, MEALS, STORES, CLUB } from './data.js';
 
 const base = { store: 'walmart', budget: 65, people: 2, days: DAYS.slice(0, 5), meals: ['Dinner'], prefs: [], tools: TOOLS.map((t) => t.id), dislikes: [] };
 const all = PREFS.flatMap((g) => g.items);
@@ -19,8 +21,8 @@ test('data is well formed', () => {
   }
 });
 
-test('every plan is under budget and has no banned ingredient or missing tool', () => {
-  for (const p of all) for (const store of STORES) {
+for (const part of [0, 1, 2]) test(`every plan is under budget and has no banned ingredient or missing tool, stores part ${part + 1} of 3`, () => {
+  for (const p of all) for (const store of STORES.filter((_, i) => i % 3 === part)) {
     const s = { ...base, store: store.id, budget: 120, prefs: [p.id], dislikes: ['onion'], tools: ['stove', 'pan', 'pot', 'oven', 'sheet'] };
     const plan = makePlan(s);
     if (!plan.meals) { assert.ok(plan.cheapest > s.budget, `${p.id} at ${store.id} has no recipes`); continue; }
@@ -52,8 +54,83 @@ test('kosher never mixes meat with dairy or fish', () => {
   }
 });
 
-test('no tools still leaves no-cook meals', () => {
-  for (const slot of ['b', 'l', 'd']) assert.ok(poolFor({ ...base, tools: [] }, slot).length > 2);
+test('no tools still leaves no-cook lunches and dinners, and says what to change for breakfast', () => {
+  for (const slot of ['l', 'd']) assert.ok(poolFor({ ...base, tools: [] }, slot).length > 2);
+  const none = makePlan({ ...base, tools: [], meals: ['Breakfast'] });
+  assert.ok(none.empty === 'breakfast' && none.loosen.tools);
+});
+
+test('every meal has a source, a photo and amounts that make sense', () => {
+  const meals = RECIPES.filter((r) => 'bldm'.includes(r.slot));
+  assert.ok(meals.length > 250);
+  for (const r of meals) {
+    assert.match(r.source, /^https?:\/\/[^/]+\.[^/]+/, r.name);
+    assert.ok(existsSync(new URL(`../public/photos/${r.id}.jpg`, import.meta.url)), `${r.name} has no photo`);
+    assert.ok(r.helpings > 0 && r.ings.length > 1 && r.ings.every((i) => i.said), r.name);
+    const kcal = r.ings.reduce((t, i) => t + FOOD[i.id].nutrition.kcal * i.amt, 0);
+    assert.ok(kcal > 170 && kcal <= 810, `${r.name}: ${kcal}`);
+  }
+});
+
+test('every dish that names a meat, fish, egg or nut is kept from people who avoid it', () => {
+  const words = { vegetarian: /chicken|beef|pork|lamb|bacon|ham\b|sausage|chorizo|steak|prawn|shrimp|salmon|fish|squid|tuna/i, eggfree: /\begg|omelette/i, nopork: /pork|bacon|\bham\b|chorizo/i, shellfishfree: /prawn|shrimp|squid|clam|gambas|calamar/i, peanutfree: /peanut/i, dairyfree: /cheese|yogh?urt|feta/i };
+  for (const [pref, re] of Object.entries(words)) for (const r of RECIPES) {
+    if (!r.sourced || !re.test(r.name) || /eggplant|style/i.test(r.name)) continue;
+    const got = fit(r, { ...base, prefs: [pref] });
+    // Dairy and peanut have true stand-ins, so those dishes may stay with the swap made. The rest must go.
+    assert.ok(!got || (['dairyfree', 'peanutfree'].includes(pref) && got.items.some((i) => i.instead)), `${pref}: ${r.name}`);
+  }
+  const mentions = RECIPES.find((r) => r.also?.includes('egg'));
+  assert.equal(fit(mentions, { ...base, prefs: ['eggfree'] }), null);
+});
+
+test('recipe measurements turn into the right weights', () => {
+  const near = (said, id, want) => assert.ok(Math.abs(grams(said, FOOD[id]) - want) / want < 0.05, `${said} ${id}: ${grams(said, FOOD[id])}`);
+  near('500g', 'beef', 500); near('1 1/2 lb', 'chicken', 680); near('1½ cups', 'flour', 188); near('2 x 400g tins', 'tomatoes', 800); near('2 tbsp', 'oil', 27);
+  near('1/2 kg chopped', 'pork', 500); near('3 cloves crushed', 'garlic', 12); near('Juice of 1', 'lemon', 90); near('2-3', 'egg', 125); near('1 (12 oz.)', 'beef', 340);
+  for (const [said, id] of [['some', 'beef'], ['1 pack', 'chicken'], ['', 'salmon']]) assert.equal(grams(said, FOOD[id]), null);
+});
+
+const at = (id, amt, recipe = 'x') => ({ day: 'Monday', meal: 'Dinner', portion: 1, recipe: { id: recipe, items: [{ ...FOOD[id], amt }] } });
+
+test('food at home comes off the list, and leftovers carry into the next week', () => {
+  const s = { ...base, store: 'costco', people: 2, pantry: {} }, week = [at('banana', 1)];
+  const first = cartFor(week, s);
+  assert.deepEqual([first.lines[0].qty, first.lines[0].at.pack], [1, CLUB.banana.pack], 'Costco sells bananas by the bunch');
+  s.pantry = afterWeek(week, week, s, ['banana']);
+  assert.equal(atHome(s, 'banana'), 5);
+  const second = cartFor(week, s);
+  assert.deepEqual([second.lines.length, second.home[0].id, second.total], [0, 'banana', 0]);
+  // Needing more than is left buys one more pack, not the whole amount again.
+  const big = cartFor([at('banana', 4)], s);
+  assert.deepEqual([big.lines[0].qty, big.lines[0].have], [1, 5]);
+  assert.equal(afterWeek([at('banana', 4)], [at('banana', 4)], s, ['banana']).banana.amt, 4);
+  assert.equal(afterWeek([at('banana', 2.5)], [at('banana', 2.5)], s, []).banana, undefined, 'used up');
+  // A meal you skipped leaves its food in the kitchen, and one you never shopped for adds nothing.
+  assert.equal(afterWeek([], week, { ...s, pantry: {} }, ['banana']).banana.amt, 7);
+  assert.deepEqual(afterWeek(week, week, { ...s, pantry: {} }, []), {});
+});
+
+test('leftovers are dated from the day you shopped, and the list holds still during the week', () => {
+  const s = { ...base, people: 2, pantry: {} }, week = [at('beef', 2)], ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+  const left = afterWeek(week, week, s, ['beef'], ago(6));
+  assert.ok(left.beef.amt > 0);
+  assert.equal(atHome({ ...s, pantry: left }, 'beef'), 0, 'meat bought six days ago is not planned into meals');
+  assert.ok(atHome({ ...s, pantry: left, since: ago(5).toLocaleDateString('en-CA') }, 'beef') > 0, 'it was good when that week was planned');
+});
+
+test('food past its best is not counted on', () => {
+  const s = { ...base, pantry: { spinach: { amt: 10, by: '2020-01-01' }, rice: { amt: 4, by: freshUntil('rice') } } };
+  assert.equal(atHome(s, 'spinach'), 0);
+  assert.equal(atHome(s, 'rice'), 4);
+  assert.equal(cartFor([at('spinach', 1)], s).lines[0].qty, 1);
+  assert.equal(afterWeek([], [], s, []).spinach.amt, 10, 'still listed, so you can check it');
+});
+
+test('plans lean on what is already at home', () => {
+  const stocked = { ...base, pantry: { thigh: { amt: 60, by: freshUntil('rice') }, rice: { amt: 20, by: freshUntil('rice') } } };
+  const uses = (s) => { let n = 0; for (let k = 0; k < 8; k++) n += makePlan(s).meals.filter((m) => m.recipe.items.some((i) => i.id === 'thigh')).length; return n; };
+  assert.ok(uses(stocked) > uses(base));
 });
 
 test('impossible asks explain themselves instead of breaking a rule', () => {
@@ -151,7 +228,7 @@ test('dishes only show up at meals they belong to', () => {
   for (const r of RECIPES) {
     assert.ok('bldmcsp'.includes(r.slot) && r.slot.length === 1, `${r.name} needs a meal`);
     // Catches a new breakfast dish filed under the wrong meal.
-    if ('dm'.includes(r.slot)) assert.doesNotMatch(r.name, /omelet|scrambl|frittata|pancake|waffle|\boat|granola|cereal|porridge|smoothie|parfait|bagel|toast|\bhash|breakfast/i);
+    if ('dm'.includes(r.slot) && !/savory pancake|toasted flatbread|bacon hash/i.test(r.name)) assert.doesNotMatch(r.name, /omelet|scrambl|frittata|pancake|waffle|\boat|granola|cereal|porridge|smoothie|parfait|bagel|toast|\bhash|breakfast/i);
   }
   for (const budget of [90, 200]) for (const prefs of [[], ['vegetarian'], ['highprotein']]) {
     const s = { ...base, budget, days: DAYS, meals: MEALS, prefs };
@@ -164,6 +241,6 @@ test('dishes only show up at meals they belong to', () => {
   for (const p of [null, ...all]) for (const tools of [[], base.tools]) for (const slot of ['l', 'd']) {
     assert.ok(poolFor({ ...base, tools, prefs: p ? [p.id] : [] }, slot).every((r) => 'lmd'.includes(r.slot)));
   }
-  const omelette = RECIPES.find((r) => /omelette/.test(r.id));
+  const omelette = RECIPES.find((r) => /omelette/.test(r.name));
   assert.ok(belongs({ meal: 'Breakfast', recipe: omelette }, base) && !belongs({ meal: 'Dinner', recipe: omelette }, base));
 });

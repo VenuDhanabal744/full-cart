@@ -1,13 +1,13 @@
 import './style.css';
 import { STORES, DAYS, MEALS, ACTIVE, PREFS, TOOLS, AISLES, FOOD, RECIPES } from './data.js';
-import { makePlan, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
+import { makePlan, freshUntil, isOld, afterWeek, noon, compareStores, menuFor, cartFor, swapMeal, slots, serve, fit, poolFor, belongs, prefName, isExtra, dayTotal, proteinGoal, CUSHION } from './planner.js';
 import { createKitchen } from './kitchen.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const app = $('#app');
 const KEY = 'full-cart';
 // mine: prices you corrected, by store. Live store prices are never saved, only fetched.
-const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, done: false, plan: null, got: [], mine: {} };
+const EMPTY = { store: '', zip: '', branch: null, budget: 65, people: 2, days: [], meals: ['Dinner'], prefs: [], tools: [], dislikes: [], full: false, kcal: 2000, coffee: 0, snacks: 0, shakes: '0', weight: '', active: '1.2', have: [], seen: 0, done: false, plan: null, got: [], mine: {}, pantry: {}, since: null };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const s = { ...EMPTY, ...read() };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private browsing: the app still works, it just won't remember */ } };
@@ -39,15 +39,22 @@ async function loadPrices() {
 const livePrices = () => (wantsLive() && live?.branch === s.branch.id && live.prices) || null;
 // The answers plus the real prices we know, which is what the planner works from.
 const priceBook = (id) => ({ ...(id === s.store && livePrices()), ...s.mine[id] });
-const facts = () => ({ ...s, prices: priceBook(s.store) });
+const facts = () => ({ ...s, since: s.plan && s.since, prices: priceBook(s.store) });
 
 function amount(n, unit) {
+  if (unit === 'tbsp' && n >= 16) [n, unit] = [n / 16, 'cup'];
   const q = Math.round(n * 4) / 4;
   if (!q) return 'a pinch';
   const part = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[q % 1] || '';
-  const plural = q > 1 && ['cup', 'can', 'clove', 'slice', 'scoop'].includes(unit) ? 's' : '';
+  const plural = q > 1 && ['cup', 'can', 'clove', 'slice', 'scoop'].includes(unit) ? 's' : q > 1 && unit === 'bunch' ? 'es' : '';
   return `${Math.floor(q) || ''}${part}${unit ? `\u00a0${unit}${plural}` : ''}`;
 }
+
+const today = () => new Date().toLocaleDateString('en-CA');
+const about = (id, n) => { const f = FOOD[id]; return f.unit ? amount(n, f.unit) : amount(n, '').trim() || 'a little'; };
+const lasts = (min) => (min < 90 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} hours` : 'Over a day');
+const takes = (r) => (!r.min ? '' : r.sourced ? `About ${lasts(r.min).toLowerCase()}` : lasts(r.min));
+const goodUntil = (by) => new Date(`${by}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(by.slice(0, 4) !== String(new Date().getFullYear()) && { year: 'numeric' }) });
 
 const check = (type, name, id, on, label) => `<label class="chip"><input type="${type}" name="${name}" value="${id}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
 
@@ -129,12 +136,34 @@ const ALL_STEPS = [
     },
   },
   {
-    id: 'dislikes', nav: 'Dislikes', title: 'Any ingredients you dislike?', sub: 'Tap to leave them out of your week, or skip this one.', next: 'Make my plan',
+    id: 'dislikes', nav: 'Dislikes', title: 'Any ingredients you dislike?', sub: 'Tap to leave them out of your week, or skip this one.',
     view: () => `<label class="search"><span class="hide">Search ingredients</span><input type="search" name="find" autocomplete="off" placeholder="Search, like mushrooms…"></label><p class="none" hidden></p>
       ${AISLES.map((a) => `<fieldset class="chips foods"><legend>${a}</legend>${usedFoods.filter((f) => f.aisle === a).map((f) => check('checkbox', 'dislikes', f.id, s.dislikes.includes(f.id), `<i aria-hidden="true">${f.emoji}</i>${f.name}`)).join('')}</fieldset>`).join('')}`,
   },
+  {
+    id: 'home', nav: 'At home', title: 'What do you already have?', sub: 'We’ll use this up first and leave it off your grocery list. Starting fresh? Skip it. When you finish a week, we add the leftovers here for you.', next: 'Make my plan',
+    view: () => `<div class="pantry">${pantryView()}</div>
+      <label class="search"><span class="hide">Search foods to add</span><input type="search" name="findhome" autocomplete="off" placeholder="Add a food, like rice…"></label>
+      <div class="chips add" aria-live="polite"></div>`,
+  },
   { id: 'plan', nav: 'Plan' },
 ];
+// One press adds or removes a sensible amount: one piece, or a quarter of a pack.
+const pantryStep = (f) => (f.unit === '' || ['can', 'bunch', 'slice', 'clove'].includes(f.unit) ? 1 : Math.max(0.25, Math.round(f.per) / 4));
+function pantryView() {
+  const list = Object.entries(s.pantry).map(([id, x]) => ({ ...x, f: FOOD[id] })).filter((x) => x.f).sort((a, b) => a.by.localeCompare(b.by));
+  if (!list.length) return '<p class="fine">Nothing added yet.</p>';
+  return `<ul>${list.map(({ f, amt, by }) => { const old = isOld({ by }); return `<li class="${old ? 'old' : ''}"><span><b>${f.name}</b><small>${old ? `Past its best since ${goodUntil(by)}, so we’re not counting on it` : `Good until about ${goodUntil(by)}`}</small></span>
+    <span class="amount">${f.aisle === AISLES[1] && by < freshUntil('milk') ? `<button type="button" class="quiet" data-froze="${f.id}" aria-label="${f.name} is in the freezer">${old ? 'I froze it in time' : 'Freeze'}</button>` : ''}${old ? (f.aisle === AISLES[1] ? '' : `<button type="button" class="quiet" data-fresh="${f.id}" aria-label="${f.name} is still good">Still good</button>`) : `<button type="button" data-less="${f.id}" aria-label="Less ${f.name.toLowerCase()}">−</button><output>${about(f.id, amt)}</output><button type="button" data-more="${f.id}" aria-label="More ${f.name.toLowerCase()}">+</button>`}
+    <button type="button" data-gone="${f.id}" aria-label="Remove ${f.name.toLowerCase()}">×</button></span></li>`; }).join('')}</ul>`;
+}
+// What you have changes the grocery list, not your meals, so the plan stays.
+function setPantry(id, change) {
+  const { [id]: old, ...rest } = s.pantry;
+  s.pantry = change ? { ...s.pantry, [id]: { amt: 0, by: freshUntil(id), ...old, ...change } } : rest;
+  save();
+  $('.pantry').innerHTML = pantryView();
+}
 const steps = () => ALL_STEPS.filter((x) => !x.when || x.when());
 let kitchen = null, cheapestWeek = null, lastStep = null;
 
@@ -183,7 +212,7 @@ const currentMeals = () => {
   const meals = list.map((x, i) => { const r = RECIPES.find((y) => y.id === s.plan[i]); return r && { ...x, recipe: fit(r, s) }; });
   return meals.every((m) => m?.recipe) ? serve(meals, s) : null;
 };
-const keep = (meals) => { s.plan = meals.map((m) => m.recipe.id); s.got = []; save(); };
+const keep = (meals) => { if (!s.plan) s.since = today(); s.plan = meals.map((m) => m.recipe.id); s.got = []; save(); };
 
 // avoid: recipes from the week being replaced, so a shuffle brings different food.
 function plan(avoid = []) {
@@ -209,6 +238,8 @@ function plan(avoid = []) {
   const certified = ['halal', 'kosher'].filter((p) => s.prefs.includes(p)).join(' and ');
   const real = cart.lines.filter((l) => l.at.name && !l.at.mine).length, mine = cart.lines.filter((l) => l.at.mine).length, guess = cart.lines.length - real - mine;
   const source = [real && `${real} live from ${esc(s.branch.name)} at ${live.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, mine && `${mine} set by you`, guess && `${guess} estimated`].filter(Boolean).join(', ');
+  const past = Object.keys(s.pantry).filter((id) => FOOD[id] && isOld(s.pantry[id])), used = [...cart.home, ...cart.lines.filter((l) => l.have)];
+  const kept = cart.lines.filter((l) => l.over / l.at.per > 0.15).length;
   const extras = cart.total - cartFor(meals.filter((m) => !isExtra(m)), facts()).total;
   const eaten = meals.filter((m) => m.portion), n = (what) => eaten.filter((m) => m.meal === what).length;
   const plural = (k, word) => (k ? `${k} ${word}${k > 1 ? 's' : ''}` : '');
@@ -224,6 +255,9 @@ function plan(avoid = []) {
     goal && !missing.includes('protein shakes') && (n('Shake') ? `Your protein goal is ${goal} g a day. We added ${plural(n('Shake'), 'shake')} where food fell short.` : `Your food already reaches your ${goal} g protein goal, so you don’t need shakes.`),
     missing.length && `None of our ${missing.join(' or ')} fit your food rules, so we left them out.`,
     extras > 0.5 && `Coffee, snacks and shakes make up ${money(extras)} of the total.`,
+    used.length && `This week uses ${used.length === 1 ? used[0].name.toLowerCase() : `${used.length} foods`} you already have.`,
+    store().bulk && !used.length && new Set(eaten.map((m) => m.recipe.id)).size < eaten.length * 0.7 && 'Club packs are big, so a first week can repeat meals. Leftovers carry over, which frees up money for more variety next week.',
+    past.length && `Check your ${past.map((id) => FOOD[id].name.toLowerCase()).join(', ')}: past ${past.length > 1 ? 'their' : 'its'} best. <a href="#home">Update what’s at home</a>`,
   ].filter(Boolean);
   const tab = $('.plan')?.dataset.tab || 'week';
   app.innerHTML = `<div class="plan" data-tab="${tab}">
@@ -236,10 +270,11 @@ function plan(avoid = []) {
       ${notes.length ? `<ul class="notes">${notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
       ${left < 0 ? '' : '<button type="button" class="quiet" data-shuffle>Shuffle the week</button>'}
       ${COMPARE}
-      <button type="button" class="quiet" data-copy>Copy menu</button></div>
+      <button type="button" class="quiet" data-copy>Copy menu</button>
+      <button type="button" class="quiet" data-finish>Finish this week</button></div>
     <div class="tabs" role="group" aria-label="Show"><button type="button" data-tab="week" aria-pressed="${tab === 'week'}">Meals</button><button type="button" data-tab="list" aria-pressed="${tab === 'list'}">Grocery list</button></div>
     <div class="week">${days.map((d) => `<section><h2>${d}<small>${Math.round(dayTotal(meals, d, 'kcal')).toLocaleString('en-US')} calories, <br>${Math.round(dayTotal(meals, d, 'protein'))} g protein</small></h2><ul>${meals.map((m, i) => (m.day !== d || !m.portion ? '' : `
-      <li class="${isExtra(m) ? 'extra' : ''}"><button type="button" class="meal" data-open="${i}">${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${m.recipe.min} min, ${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></button>
+      <li class="${isExtra(m) ? 'extra' : ''}"><button type="button" class="meal" data-open="${i}">${m.recipe.sourced ? `<img src="./photos/${m.recipe.id}.jpg" alt="" loading="lazy" width="72" height="72">` : ''}<span>${eaten.length > days.length ? `<small>${m.meal}</small>` : ''}<b>${m.recipe.name}</b><small>${takes(m.recipe) ? `${takes(m.recipe)}, ` : ''}${Math.round(m.recipe.nutrition.kcal * m.portion)} calories, ${Math.round(m.recipe.nutrition.protein * m.portion)} g protein</small></span></button>
       <button type="button" class="quiet" data-swap="${i}" aria-label="Swap ${m.recipe.name}">Swap</button></li>`)).join('')}</ul></section>`).join('')}</div>
     <aside class="list" aria-labelledby="list-title">
       <h2 id="list-title">Grocery list</h2>
@@ -248,9 +283,11 @@ function plan(avoid = []) {
       ${live?.error && wantsLive() ? `<p class="note">${esc(live.error)} Showing estimates for now. <button type="button" class="link" data-retry>Try again</button></p>` : ''}
       ${AISLES.map((a) => { const L = cart.lines.filter((l) => l.aisle === a); return !L.length ? '' : `<fieldset><legend>${a}</legend>${L.map((l) => {
         const count = l.qty * l.at.units, size = /^(1 )?(each|ea)$/i.test(l.at.pack) ? count : `${count} × ${esc(l.at.pack)}`;
-        return `<div class="line"><label><input type="checkbox" name="got" value="${l.id}" ${s.got.includes(l.id) ? 'checked' : ''}><span>${l.name}<small>${size}${l.at.units > 1 ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small></span></label>
+        return `<div class="line"><label><input type="checkbox" name="got" value="${l.id}" ${s.got.includes(l.id) ? 'checked' : ''}><span>${l.name}<small>${size}${l.at.units > 1 || l.at.club ? ', club pack' : ''}${l.at.name && !l.at.mine ? `, ${esc(l.at.name)}` : ''}${l.at.sale ? ', on sale' : ''}</small>${l.have ? `<small>You have ${about(l.id, l.have)}, this tops it up</small>` : ''}${l.over / l.at.per > 0.15 ? `<small>Leaves ${about(l.id, l.over)} for later</small>` : ''}</span></label>
           <button type="button" class="cost" data-price="${l.id}" aria-label="${money(l.cost)}, correct the price of ${l.name}">${money(l.cost)}<small>${l.at.mine ? 'yours' : l.at.name ? 'live' : 'est.'}</small></button></div>`; }).join('')}</fieldset>`; }).join('')}
+      ${cart.home.length ? `<h3>Already at home</h3><ul class="have">${cart.home.map((l) => `<li>${l.name}<small>Using ${about(l.id, l.amt)} of ${about(l.id, l.have)}, good until ${goodUntil(s.pantry[l.id].by)}</small></li>`).join('')}</ul>` : ''}
       <dl><dt>Subtotal</dt><dd>${money(cart.subtotal)}</dd><dt>${CUSHION * 100}% for tax and changes</dt><dd>${money(cart.cushion)}</dd><dt class="sum">Total</dt><dd class="sum">${money(cart.total)}</dd></dl>
+      <div class="finish"><button type="button" class="quiet" data-finish>Finish this week</button><p class="fine">${kept ? `${kept === 1 ? 'One item has' : `${kept} items have`} plenty left over. ` : ''}Finish the week when you’re done, and we’ll carry what’s left into the next one.</p></div>
       <p class="fine">You’ll need your own salt and pepper.${certified ? ` Buy ${certified}-certified meat and check labels on packaged food.` : s.prefs.length ? ' Check labels on packaged food, especially for allergies.' : ''}</p>
     </aside></div>`;
   tally();
@@ -269,15 +306,66 @@ function stuck(out) {
 }
 
 const shut = '<form method="dialog"><button class="shut" aria-label="Close">×</button></form>';
+const source = (url) => new URL(url).hostname.replace(/^www\./, '');
+const share = (x) => { const near = [[0.25, 'a quarter'], [0.33, 'a third'], [0.5, 'half'], [0.67, 'two thirds'], [0.75, 'three quarters'], [1, 'all']].find(([n]) => Math.abs(x / n - 1) < 0.08); return near ? `${near[1]} of it` : x < 1 ? `about ${Math.round(x * 100)}% of it` : `about ${Math.round(x * 4) / 4} times the recipe`; };
+const TAG = { egg: 'egg', dairy: 'dairy', fish: 'fish', shellfish: 'shellfish', nut: 'tree nuts', peanut: 'peanuts', sesame: 'sesame', soy: 'soy', gluten: 'bread, flour or pasta', meat: 'meat', beef: 'beef', pork: 'pork', lamb: 'lamb', alcohol: 'alcohol', honey: 'honey', corn: 'cornstarch' };
 function recipe(i) {
   const { recipe: r, day, meal, portion } = currentMeals()[i];
   const n = Object.fromEntries(Object.entries(r.nutrition).map(([k, v]) => [k, v * portion]));
-  $('#recipe').innerHTML = `${shut}<p class="fine">${day} ${meal.toLowerCase()}</p><h2 id="recipe-name">${r.name}</h2>
-    <dl class="facts">${[['Calories', n.kcal, ''], ['Protein', n.protein, ' g'], ['Carbs', n.carbs, ' g'], ['Fat', n.fat, ' g'], ['Fiber', n.fiber, ' g'], ['Sugar', n.sugar, ' g'], ['Sodium', n.sodium, ' mg']].map(([k, v, u]) => `<div><dt>${k}</dt><dd>${Math.round(v)}${u}</dd></div>`).join('')}</dl>
-    <p class="fine">Estimated per person.</p>
-    <h3>For ${people(s.people)}</h3><ul>${r.items.map((x) => `<li>${amount(x.amt * portion * s.people, x.unit)} ${x.name.toLowerCase()}</li>`).join('')}</ul>
-    <h3>Method</h3><ol><li>${r.prep}</li><li>${r.how[r.method]}</li><li>${r.end}</li></ol>`;
+  const part = (r.size * portion * s.people) / r.helpings, swapped = r.items.filter((x) => x.instead);
+  $('#recipe').innerHTML = `${shut}${r.sourced ? `<img class="photo" src="./photos/${r.id}.jpg" alt="${esc(r.name)}" width="350" height="350">` : ''}<p class="fine">${day} ${meal.toLowerCase()}${takes(r) ? `, ${takes(r).toLowerCase()}` : ''}</p><h2 id="recipe-name">${esc(r.name)}</h2>
+    <p class="fine">${r.sourced ? `Recipe from <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a>, collected by <a href="https://www.themealdb.com/meal/${r.id.slice(1)}" target="_blank" rel="noopener">TheMealDB</a>` : 'Our own simple idea, not a published recipe'}</p>
+    <div class="tabs" role="tablist"><button type="button" role="tab" id="tab-ings" aria-controls="ings" aria-selected="true" data-part="ings">Ingredients</button><button type="button" role="tab" id="tab-steps" aria-controls="steps" aria-selected="false" tabindex="-1" data-part="steps">Instructions</button></div>
+    <div id="ings" role="tabpanel" aria-labelledby="tab-ings"><h3>For ${people(s.people)}</h3>
+      <ul class="ings">${r.items.map((x) => `<li><b>${amount(x.amt * portion * s.people, x.unit)}</b><span>${x.name}${x.said ? `<small>${x.instead ? `Instead of ${x.instead.toLowerCase()}, for your food rules. ` : ''}Full recipe: ${esc(x.said)}</small>` : ''}</span></li>`).join('')}</ul>
+      ${r.sourced ? `<p class="fine">${Math.abs(part - 1) < 0.08 ? 'This is the full recipe.' : `The full recipe makes about ${r.helpings} helping${r.helpings > 1 ? 's' : ''}, so you’re making ${share(part)}.`} Salt, pepper and water aren’t listed.</p>` : ''}
+      <h3>Nutrition per person</h3><dl class="facts">${[['Calories', n.kcal, ''], ['Protein', n.protein, ' g'], ['Carbs', n.carbs, ' g'], ['Fat', n.fat, ' g'], ['Fiber', n.fiber, ' g'], ['Sugar', n.sugar, ' g'], ['Sodium', n.sodium, ' mg']].map(([k, v, u]) => `<div><dt>${k}</dt><dd>${Math.round(v)}${u}</dd></div>`).join('')}</dl>
+      <p class="fine">Our estimate from the ingredients${r.sourced ? ', not from the recipe’s author' : ''}.</p></div>
+    <div id="steps" role="tabpanel" aria-labelledby="tab-steps" hidden>
+      ${r.sourced && Math.abs(part - 1) >= 0.08 ? `<p class="note">These steps are for the full recipe. You’re making ${share(part)}, so use the amounts under Ingredients.</p>` : ''}
+      ${swapped.length ? `<p class="note">For your food rules, use ${swapped.map((x) => `${x.name.toLowerCase()} where the steps say ${x.instead.toLowerCase()}`).join(', and ')}.</p>` : ''}
+      ${r.also ? `<p class="note">The steps also mention ${r.also.map((x) => TAG[x]).join(', ')}, which isn’t in the recipe’s ingredient list or on your grocery list.</p>` : ''}
+      <div class="how">${r.sourced ? '<p role="status">Getting the instructions…</p>' : `<ol><li>${r.prep}</li><li>${r.how[r.method]}</li><li>${r.end}</li></ol>`}</div></div>`;
   $('#recipe').showModal();
+  $('#recipe').scrollTop = 0;
+  if (r.sourced) loadSteps(r);
+}
+// The instructions belong to their authors, so they are read from TheMealDB when you open a recipe, not stored in this app.
+const loaded = {};
+async function loadSteps(r) {
+  const box = $('#steps .how'), link = `<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(source(r.source))}</a>`;
+  try {
+    loaded[r.id] ||= (await (await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${r.id.slice(1)}`, { signal: AbortSignal.timeout(12000) })).json()).meals[0].strInstructions;
+    const lines = loaded[r.id].split(/[\r\n]+/).map((x) => x.replace(/^\W*(step\s*\d+\W*|\d+[.):]\s+|\d+$)/i, '').replace(/^[▢•*-]\s*/, '').trim()).filter((x) => /[a-z]/i.test(x));
+    if (!lines.length) throw new Error('empty');
+    if (box.isConnected) box.innerHTML = `<ol>${lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p class="fine">Original recipe: ${link}</p>`;
+  } catch {
+    if (box.isConnected) box.innerHTML = `<p>We couldn’t load the instructions just now. Read them at ${link}, or <button type="button" class="link" data-again="${r.id}">try again</button>.</p>`;
+  }
+}
+
+function finish() {
+  const meals = currentMeals(), lines = cartFor(meals, facts()).lines;
+  $('#finish').innerHTML = `${shut}<h2 id="finish-name">Finish this week</h2>
+    <p class="sub">We’ll work out what’s left in your kitchen and plan next week around it.</p>
+    <form data-week><fieldset class="cooked"><legend>Which of these did you make?</legend>${meals.map((m, i) => (m.portion ? `<label><input type="checkbox" name="cooked" value="${i}" checked><span>${esc(m.recipe.name)}<small>${m.day} ${m.meal.toLowerCase()}</small></span></label>` : '')).join('')}</fieldset>
+    <p class="fine">${!lines.length ? 'There was nothing to buy this week.' : s.got.length ? `You ticked ${s.got.length} of ${lines.length} groceries, so we’ll count only those as bought.` : 'You haven’t ticked any groceries, so we’ll count the whole list as bought.'} You can correct any amount afterward.</p>
+    <label class="shopped">When did you shop?<input type="date" name="shopped" value="${s.since || today()}" max="${today()}" required></label>
+    <p class="fine">We use this to tell when leftovers go bad.</p>
+    <div class="ways"><button class="go">Save and plan next week</button></div></form>`;
+  $('#finish').showModal();
+}
+function finishWeek(form) {
+  const meals = currentMeals(), lines = cartFor(meals, facts()).lines.map((l) => l.id), old = s.plan;
+  const made = new Set([...form.querySelectorAll(':checked')].map((x) => +x.value));
+  s.pantry = afterWeek(meals.filter((m, i) => made.has(i)), meals, facts(), s.got.length ? s.got : lines, noon(form.elements.shopped.value));
+  s.plan = null;
+  s.got = [];
+  save();
+  $('#finish').close();
+  plan(old);
+  scrollTo(0, 0);
+  say('Leftovers saved. Here’s next week.');
 }
 
 function compare() {
@@ -352,6 +440,7 @@ async function findBranches() {
 document.addEventListener('submit', (e) => {
   if (e.target.method === 'dialog') return;
   e.preventDefault();
+  if ('week' in e.target.dataset) return finishWeek(e.target);
   if (e.target.dataset.id) {
     const { id } = e.target.dataset, { at } = cartFor(currentMeals(), facts()).lines.find((l) => l.id === id);
     return setMine(id, { price: +$('#shelf').value, per: at.per, pack: at.pack, units: at.units, mine: true });
@@ -382,6 +471,11 @@ document.addEventListener('input', (e) => {
   if (['shakes', 'weight', 'active'].includes(name)) { answer({ [name]: value }); $('.goal').textContent = goalText(); }
   if (name === 'tools') kitchen?.set(value, checked);
   if (name === 'got') { s.got = toggled(s.got, value, checked); save(); tally(); }
+  if (name === 'findhome') {
+    const q = value.trim().toLowerCase().replace(/(es|s)$/, '');
+    const hits = q.length < 2 ? [] : Object.values(FOOD).filter((f) => f.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q)).slice(0, 12);
+    $('.add').innerHTML = hits.map((f) => `<button type="button" class="quiet" data-add="${f.id}">${f.name}</button>`).join('') || (q.length < 2 ? '' : '<p class="fine">No match. Try a simpler word.</p>');
+  }
   if (name === 'find') {
     const q = value.trim().toLowerCase().replace(/(es|s)$/, '');
     let hits = 0;
@@ -394,6 +488,12 @@ document.addEventListener('input', (e) => {
     $('.none').hidden = !!hits;
     $('.none').textContent = hits ? '' : `None of our recipes use “${value.trim()}”, so you won’t see it.`;
   }
+});
+function showPart(part) {
+  for (const b of document.querySelectorAll('[data-part]')) { const on = b.dataset.part === part; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(`#${b.dataset.part}`).hidden = !on; }
+}
+document.addEventListener('keydown', (e) => {
+  if (e.target.dataset?.part && /^Arrow(Left|Right)$/.test(e.key)) { const next = e.target.dataset.part === 'ings' ? 'steps' : 'ings'; showPart(next); $(`[data-part=${next}]`).focus(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'zip') { e.preventDefault(); findBranches(); } });
 
@@ -410,6 +510,19 @@ document.addEventListener('click', (e) => {
   }
   if ('alldays' in d) { answer({ days: [...DAYS] }); for (const x of document.querySelectorAll('[name=days]')) x.checked = true; }
   if (d.open) recipe(+d.open);
+  if (d.part) showPart(d.part);
+  if (d.again) loadSteps(RECIPES.find((x) => x.id === d.again));
+  if ('finish' in d) finish();
+  if (d.add) { const f = FOOD[d.add]; setPantry(f.id, { amt: (s.pantry[f.id]?.amt || 0) + (f.per > 1 ? f.per : 1), by: freshUntil(f.id) }); $('[name=findhome]').value = ''; $('.add').innerHTML = ''; $('[name=findhome]').focus(); say(`Added ${f.name.toLowerCase()}. Adjust the amount if you have more or less.`); }
+  for (const [key, sign] of [['more', 1], ['less', -1]]) if (d[key]) {
+    const amt = s.pantry[d[key]].amt + sign * pantryStep(FOOD[d[key]]);
+    setPantry(d[key], amt > 0.01 ? { amt } : null);
+    ($(`[data-${key}="${d[key]}"]`) || $('[name=findhome]')).focus();
+  }
+  if (d.froze) { const day = new Date(); day.setDate(day.getDate() + 90); setPantry(d.froze, { by: day.toLocaleDateString('en-CA') }); $(`[data-more="${d.froze}"]`).focus(); }
+  // Checked by eye: trust it for a few more days, then ask again.
+  if (d.fresh) { const day = new Date(); day.setDate(day.getDate() + 4); setPantry(d.fresh, { by: day.toLocaleDateString('en-CA') }); $(`[data-more="${d.fresh}"]`).focus(); }
+  if (d.gone) { setPantry(d.gone, null); $('[name=findhome]').focus(); }
   if (d.price) editPrice(d.price);
   if ('compare' in d) compare();
   if ('copy' in d) copyMenu();

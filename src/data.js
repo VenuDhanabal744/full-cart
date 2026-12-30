@@ -1,3 +1,4 @@
+import bank from './recipes.json' with { type: 'json' };
 // Prices are typical US shelf prices, scaled per store. They are estimates, not live prices.
 
 // [id, name, price level vs. average, 'bulk' for club packs or 'live' for the Kroger family, whose prices we can read]
@@ -80,7 +81,7 @@ export const PREFS = [
     { id: 'cornfree', name: 'Corn free', ban: ['corn'] },
   ] },
   { group: 'How you like it', items: [
-    { id: 'quick', name: 'Ready in 30 minutes', ok: (n, r) => r.min <= 30 },
+    { id: 'quick', name: 'Ready in 30 minutes', ok: (n, r) => r.min > 0 && r.min <= 30 },
     { id: 'kid', name: 'Kid friendly', ok: (n, r) => b(r) || extra(r) || r.flags.includes('k') },
     { id: 'spicy', name: 'Bring the heat', note: 'Picks spicier meals when they fit' },
     { id: 'mild', name: 'Nothing spicy', ok: (n, r) => !r.flags.includes('h') },
@@ -229,6 +230,136 @@ pesto|Basil pesto|🌿|4|tbsp|12|6.5 oz jar|3.8|75|1|1.5|7.5|.5|.3|160|dairy ren
 bbq|Barbecue sauce|🍖|5|tbsp|30|18 oz bottle|2.2|29|.1|7|.1|5.6|.1|175|sugar|
 gochujang|Gochujang (Korean chili paste)|🌶️|5|tbsp|25|17 oz tub|5.5|45|1|9|.3|5|.5|480|soy gluten grain sugar|
 miso|White miso|🍜|5|tbsp|20|12 oz tub|5|35|2|4.5|1|1|.9|630|soy legume gluten grain|
+celery|Celery|🥬|0||9|bunch|2|6|.3|1.2|.1|.5|.6|32|veg|
+parsley|Fresh parsley|🌿|0|bunch|1|bunch|1.2|20|1.6|3.5|.4|.5|1.8|30||
+mint|Fresh mint|🌿|0|bunch|1|bunch|2|18|1.5|3.4|.3|0|2.7|12||
+basil|Fresh basil|🌿|0|bunch|1|bunch|2.3|7|.9|.8|.2|.1|.5|1||
+dill|Fresh dill|🌿|0|bunch|1|bunch|2|12|1|2|.3|0|.6|17||
+chives|Fresh chives|🌿|0|bunch|1|bunch|2|6|.7|.9|.1|.4|.5|1||
+shallot|Shallots|🧅|0||4|8 oz bag|2.5|22|.8|5|0|2.4|1|4|veg|onion
+leek|Leeks|🥬|0||3|bunch|3.5|54|1.3|12.6|.3|3.5|1.6|18|veg|
+redonion|Red onion|🧅|0||1|each|1.1|44|1.2|10|.1|4.7|1.9|4|veg|onion
+chile|Fresh chili peppers|🌶️|0||4|4 oz bag|1.2|6|.3|1.3|.1|.8|.4|1|veg|
+habanero|Habanero peppers|🌶️|0||6|2 oz pack|2|4|.2|.9|0|.5|.2|1|veg|chile
+sprouts|Bean sprouts|🌱|0|cup|3.5|12 oz bag|2|31|3.2|6.2|.2|4.3|1.9|6|veg legume|
+orange|Oranges|🍊|0||1|each|1|65|1.3|16|.2|12|3.4|0|fruit|
+cherrytom|Cherry tomatoes|🍅|0|cup|2|10 oz pack|2.8|27|1.3|5.8|.3|3.9|1.8|7|veg|
+redcabbage|Red cabbage|🥬|0|cup|10|head|3.5|28|1.3|6.6|.1|3.4|1.9|24|veg|cabbage
+squash|Butternut squash|🎃|0|cup|6|2 lb squash|3.5|63|1.4|16|.1|3.1|2.8|6|veg|
+fennel|Fennel bulb|🥬|0||1|each|2.8|73|2.9|17|.5|9|7.3|122|veg|
+beet|Beets|🫜|0||4|bunch|3|35|1.3|8|.1|5.5|2.3|64|veg|
+turnip|Turnips|🫜|0||4|1 lb bag|2|34|1.1|7.8|.1|4.6|2.2|82|veg|
+arugula|Arugula|🥬|0|cup|7|5 oz box|3|5|.5|.7|.1|.4|.3|5|veg|
+snowpeas|Snow peas|🫛|0|cup|3.5|8 oz bag|3|26|1.8|4.8|.1|2.5|1.6|3|veg legume|
+bokchoy|Bok choy|🥬|0|cup|6|1 lb bunch|2.5|9|1|1.5|.1|.8|.7|46|veg|
+lemongrass|Lemongrass|🌾|0||3|bunch|2.5|15|.3|3.8|.1|0|0|1||
+wholechicken|Whole chicken|🍗|1|oz|72|4.5 lb bird|8|41|3.6|0|2.9|0|0|14|meat|
+drumstick|Chicken drumsticks|🍗|1|oz|40|2.5 lb pack|5|33|3.7|0|1.9|0|0|22|meat|
+wings|Chicken wings|🍗|1|oz|40|2.5 lb pack|9|36|3|0|2.6|0|0|14|meat|
+lambleg|Lamb shoulder or leg|🍖|1|oz|40|2.5 lb roast|22|58|5|0|4.1|0|0|17|meat lamb|
+brisket|Beef brisket|🥩|1|oz|48|3 lb piece|24|56|5.3|0|3.7|0|0|20|meat beef|
+porkshoulder|Pork shoulder|🐖|1|oz|48|3 lb roast|9|52|4.9|0|3.5|0|0|18|meat pork|
+porkbelly|Pork belly|🥓|1|oz|24|1.5 lb pack|9|147|2.6|0|15|0|0|9|meat pork|
+ham|Ham|🍖|1|oz|16|1 lb pack|5|41|5.2|.4|2|.3|0|340|meat pork sugar|
+chorizo|Chorizo (pork)|🌭|1|oz|9|9 oz pack|4|129|6.8|.5|11|.3|0|350|meat pork|
+squid|Squid|🦑|6|oz|16|1 lb bag|9|26|4.4|.9|.4|0|0|12|shellfish|
+mussels|Mussels|🦪|6|oz|16|1 lb bag|5|24|3.4|1|.6|0|0|81|shellfish|
+clams|Clams|🦪|6|oz|16|1 lb bag|6|21|3.6|.7|.3|0|0|160|shellfish|
+anchovy|Anchovy fillets|🐟|4||10|2 oz tin|2.5|8|1.2|0|.4|0|0|147|fish|
+cream|Heavy cream|🥛|2|cup|2|16 oz carton|3.8|809|6.8|6.5|86|7|0|64|dairy|cocomilkcup
+cocomilkcup|Canned coconut milk (for cream)|🥥|4|cup|1.7|13.5 oz can|2|445|4.6|6.3|48|0|0|29||
+sourcream|Sour cream|🥣|2|cup|2|16 oz tub|2.5|445|5.6|10.6|45|7.8|0|71|dairy|cocoyog
+mayo|Mayonnaise|🥣|5|tbsp|30|15 oz jar|4|94|.1|.1|10|.1|0|88|egg|
+swiss|Swiss cheese|🧀|2|oz|8|8 oz pack|4.5|111|7.6|.4|8.8|0|0|53|dairy rennet|
+goatcheese|Goat cheese|🧀|2|oz|4|4 oz log|3.8|75|5.3|0|6|0|0|130|dairy|
+flour|All-purpose flour|🌾|5|cup|18|5 lb bag|3|455|13|95|1.2|.3|3.4|2|gluten grain|
+sugar|White sugar|🍚|5|tbsp|145|4 lb bag|3.3|49|0|12.6|0|12.6|0|0|sugar|
+vegoil|Vegetable oil|🫙|5|tbsp|96|48 oz bottle|4.5|124|0|0|14|0|0|0||
+cornstarch|Cornstarch|🌽|5|tbsp|56|16 oz box|2|30|0|7.3|0|0|.1|1|corn|
+bakingpowder|Baking powder|🥄|5|tsp|48|8 oz tin|2.3|2|0|1.3|0|0|0|400|corn|
+bakingsoda|Baking soda|🥄|5|tsp|96|16 oz box|1.1|0|0|0|0|0|0|1250||
+yeast|Dry yeast|🍞|5|tsp|6.7|0.75 oz packets|1.8|10|1.2|1.2|.2|0|.8|2||
+breadcrumbs|Breadcrumbs|🍞|5|cup|4|15 oz tub|2.2|427|14|78|5.7|6.7|4.9|790|gluten grain soy|
+paste|Tomato paste|🍅|4|tbsp|11|6 oz can|1|13|.7|3|.1|2|.7|10|veg|
+ketchup|Ketchup|🍅|5|tbsp|33|20 oz bottle|2.6|17|.2|4.7|0|3.6|.1|154|sugar|
+mustard|Dijon mustard|🌭|5|tbsp|22|12 oz jar|2.6|10|.6|.9|.5|.1|.6|360||
+worcester|Worcestershire sauce|🫙|5|tbsp|20|10 oz bottle|2.5|13|0|3.3|0|1.7|0|167|fish sugar gluten|
+fishsauce|Fish sauce|🐟|5|tbsp|14|7 oz bottle|3.3|6|.9|.7|0|.7|0|1410|fish|
+oystersauce|Oyster sauce|🦪|5|tbsp|16|9 oz bottle|3|9|.2|2|0|0|0|490|shellfish soy gluten grain sugar|
+ricevinegar|Rice vinegar|🫙|5|tbsp|24|12 oz bottle|2.8|3|0|0|0|0|0|1||
+vinegar|White wine vinegar|🫙|5|tbsp|25|12.5 oz bottle|2.8|3|0|.1|0|0|0|1||
+balsamic|Balsamic vinegar|🫙|5|tbsp|17|8.5 oz bottle|3.2|14|.1|2.7|0|2.4|0|4||
+whitewine|White cooking wine|🍷|5|cup|2|16 oz bottle|4|190|.2|6|0|2.2|0|12|alcohol|
+redwine|Red cooking wine|🍷|5|cup|2|16 oz bottle|4|200|.2|6|0|1.5|0|9|alcohol|
+mirin|Mirin (sweet rice wine)|🍶|5|tbsp|20|10 oz bottle|4|40|0|9|0|7|0|30|alcohol sugar|
+beer|Beer|🍺|5|cup|1.5|12 oz can|1.7|102|1.1|8.4|0|0|0|10|alcohol gluten grain|
+peanuts|Roasted peanuts|🥜|5|cup|3.2|16 oz jar|3.2|850|35|31|72|6|12|10|peanut legume|
+cashews|Cashews|🥜|5|cup|1.7|8 oz bag|5|750|21|41|60|7|4.5|16|nut|
+pinenuts|Pine nuts|🌰|5|tbsp|12|4 oz bag|6|57|1.2|1.1|5.8|.3|.3|0|nut|
+raisins|Raisins|🍇|5|cup|2.4|12 oz box|3|434|4.5|115|.7|86|5.4|16|fruit|
+apricots|Dried apricots|🍑|5|cup|1.3|6 oz bag|3.8|313|4.4|81|.7|69|9.5|13|fruit|
+sesame|Sesame seeds|🌱|5|tbsp|11|3.5 oz jar|2.8|52|1.6|2.1|4.5|0|1.1|1|sesame|
+coconut|Shredded coconut|🥥|5|cup|2.6|8 oz bag|2.8|530|5.5|19|52|6|13|30||
+capers|Capers|🫒|4|tbsp|11|3.5 oz jar|2.4|2|.2|.4|.1|0|.3|202||
+pickles|Dill pickles|🥒|4||8|24 oz jar|3.4|8|.3|1.6|.2|.7|.7|526|veg|
+splitpeas|Dry split peas|🟢|5|cup|2.3|1 lb bag|2|670|48|119|2.3|16|50|30|legume|
+bulgur|Bulgur wheat|🌾|3|cup|3|15 oz bag|3.2|479|17|106|1.9|.6|18|24|gluten grain|
+macaroni|Penne or macaroni|🍝|3|oz|16|1 lb box|1.5|105|3.7|21|.4|.8|.9|1.7|gluten grain|gfpasta
+lasagna|Lasagna sheets|🍝|3|oz|16|1 lb box|2|105|3.7|21|.4|.8|.9|1.7|gluten grain|
+eggnoodles|Egg noodles|🍜|3|oz|12|12 oz bag|2.3|109|4|20|1.3|.5|.9|6|gluten grain egg|noodles
+ricepaper|Rice paper wrappers|🥟|3||22|8 oz pack|3|35|0|8|0|0|0|45|grain|
+puffpastry|Puff pastry|🥐|6|oz|17|17 oz box|5.5|158|2.1|13|11|.2|.4|71|gluten grain|
+piecrust|Pie crust|🥧|2|oz|14|14 oz pack|3.8|125|1.5|14|7|1|.5|125|gluten grain|
+cornmeal|Cornmeal|🌽|5|cup|4.5|24 oz bag|2.5|442|9.9|94|4.4|.8|8.9|43|grain corn|
+semolina|Semolina|🌾|5|cup|4|24 oz bag|3.5|601|21|122|1.8|0|6.5|2|gluten grain|
+baguette|Baguette|🥖|3|oz|10|10 oz loaf|2.3|77|3|16|.7|1.3|.6|170|gluten grain|gfbread2
+gfbread2|Gluten-free baguette|🥖|3|oz|8|8 oz pack|5|72|1|14|1.3|1|1|140|grain egg|
+chickenstock|Low-sodium chicken broth|🍲|4|cup|4|32 oz carton|2|15|2|1|.4|0|0|70|meat|broth
+beefstock|Low-sodium beef broth|🍲|4|cup|4|32 oz carton|2.2|17|2.7|.5|.2|0|0|140|meat beef|broth
+fishstock|Seafood stock|🍲|4|cup|4|32 oz carton|4|10|2|0|0|0|0|480|fish shellfish|broth
+harissa|Harissa|🌶️|5|tbsp|10|5 oz jar|4.5|15|.4|1.6|.8|.8|.6|170||
+redcurry|Thai red curry paste|🌶️|5|tbsp|7|4 oz jar|3|20|.3|3|.5|1.5|.6|600|shellfish|
+greencurry|Thai green curry paste|🌶️|5|tbsp|7|4 oz jar|3|20|.3|3|.5|1.5|.6|600|shellfish|
+hotsauce|Sriracha hot sauce|🌶️|5|tbsp|33|17 oz bottle|4|15|.3|3|.1|2.5|.2|360|sugar|
+sweetchili|Sweet chili sauce|🌶️|5|tbsp|17|10 oz bottle|3|35|0|8.5|0|8|0|210|sugar|
+hoisin|Hoisin sauce|🫙|5|tbsp|15|8.5 oz jar|3|35|.5|7|.5|4.4|.4|258|soy gluten grain sesame sugar|
+tamarind|Tamarind paste|🫙|5|tbsp|12|7 oz jar|4|30|.3|7.5|0|6|.6|5||
+turmeric|Ground turmeric|🧂|5|tbsp|8|2 oz jar|1.8|29|.9|6.3|.3|.3|2.1|3||
+coriander|Ground coriander|🧂|5|tbsp|8|1.5 oz jar|1.8|15|.6|2.8|.9|0|2.1|2||
+groundginger|Ground ginger|🧂|5|tbsp|8|1.5 oz jar|1.8|17|.5|3.7|.2|.2|.7|1||
+garlicpowder|Garlic powder|🧂|5|tbsp|8|3 oz jar|1.6|32|1.6|7|.1|.2|.9|6||
+onionpowder|Onion powder|🧂|5|tbsp|8|2.5 oz jar|1.6|23|.7|5.5|.1|.5|1|5||
+cayenne|Cayenne pepper|🌶️|5|tbsp|8|1.8 oz jar|1.8|17|.6|3|.9|.5|1.4|2||
+allspice|Ground allspice|🧂|5|tbsp|8|1.8 oz jar|2.6|16|.4|4.3|.5|0|1.3|5||
+nutmeg|Ground nutmeg|🧂|5|tbsp|8|1.8 oz jar|2.8|37|.4|3.5|2.5|2|1.5|1||
+cloves|Ground cloves|🧂|5|tbsp|8|1.8 oz jar|2.8|18|.4|4.3|.8|.2|2.2|18||
+cardamom|Ground cardamom|🧂|5|tbsp|8|1.6 oz jar|5|18|.6|4|.4|0|1.6|1||
+garam|Garam masala|🧂|5|tbsp|8|1.7 oz jar|2.6|25|1|4|1|0|1.5|6||
+fivespice|Five-spice powder|🧂|5|tbsp|8|1.8 oz jar|3|20|.6|4|.7|0|1.8|5||
+oregano|Dried oregano|🌿|5|tbsp|8|0.8 oz jar|1.5|8|.3|2.1|.1|.1|1.3|1||
+thyme|Dried thyme|🌿|5|tbsp|8|0.8 oz jar|1.6|8|.2|1.7|.2|0|1|1||
+rosemary|Dried rosemary|🌿|5|tbsp|8|0.9 oz jar|1.6|11|.2|2.1|.5|0|1.4|2||
+sage|Dried sage|🌿|5|tbsp|8|0.6 oz jar|2|6|.2|1.2|.3|0|.8|0||
+fennelseed|Fennel seeds|🌿|5|tbsp|8|1.5 oz jar|2|20|.9|3|.9|0|2.3|5||
+bay|Bay leaves|🍃|5||30|0.2 oz jar|1.8|0|0|0|0|0|0|0||
+saffron|Saffron|🌼|5|pinch|10|0.02 oz jar|7|1|0|.1|0|0|0|0||
+peanutoil|Peanut oil|🥜|5|tbsp|48|24 oz bottle|6|120|0|0|13.6|0|0|0|peanut|vegoil
+sauerkraut|Sauerkraut|🥬|4|cup|3|24 oz jar|3|27|1.3|6|.2|2.5|4|940|veg|
+lard|Lard|🫙|5|tbsp|32|1 lb tub|3.5|115|0|0|12.8|0|0|0|pork meat|vegoil
+staranise|Star anise|⭐|5||20|0.8 oz jar|4|3|.2|.5|.2|0|.1|0||
+mustardseed|Mustard seeds|🧂|5|tbsp|8|2.8 oz jar|2.5|50|2.6|2.8|3.6|.7|1.2|1||
+molasses|Molasses|🍯|5|tbsp|16|12 oz jar|4|58|0|15|0|11|0|7|sugar|
+radish|Radishes|🥗|0|cup|2|1 lb bag|1.8|19|.8|4|.1|2.2|1.9|45|veg|
+waterchestnut|Sliced water chestnuts|🥫|4|can|1|8 oz can|1.4|70|1.2|17|.1|3.5|3.5|11|veg|
+prunes|Prunes|🍇|5|cup|2|12 oz bag|4|418|3.8|111|.7|66|12|3|fruit|
+kielbasa|Smoked sausage|🌭|1|oz|13|13 oz pack|4.5|88|3.6|1.1|7.7|.6|0|270|meat pork sugar gluten|
+riceflour|Rice flour|🌾|5|cup|4|24 oz bag|3.5|578|9.4|127|2.2|.2|3.8|0|grain|
+cajun|Cajun seasoning|🌶️|5|tbsp|8|2.5 oz jar|2|20|.8|4|.6|.4|1.6|1300||
+limeleaf|Makrut lime leaves|🍃|0||10|0.5 oz pack|3|1|0|.1|0|0|0|0||lime
+cornedbeef|Corned beef|🥫|4|oz|12|12 oz can|5|71|7.7|0|4.2|0|0|255|meat beef sugar|
+fava|Fava beans|🫘|4|can|1|15 oz can|2|280|22|50|1|3|15|900|legume|
+buckwheat|Buckwheat flour|🌾|5|cup|5|22 oz bag|5|402|15|85|3.7|3.1|12|13|grain|
+pecans|Pecans|🌰|5|cup|2|8 oz bag|6|684|9|14|71|4|9.5|0|nut|
 tahini|Tahini|🥣|5|tbsp|20|10.6 oz jar|5.5|89|2.6|3.2|8|.1|1.4|17|sesame|
 `;
 export const FOOD = {};
@@ -242,154 +373,17 @@ for (const line of RAW.trim().split('\n')) {
   };
 }
 
-// Amounts are per person. "?" marks an ingredient the meal still works without.
-// The first letter is where a dish belongs: b breakfast, l lunch only, d dinner only, m lunch or dinner, c coffee, s snack, p shake.
+// Our own simple coffees, snacks and shakes. Amounts are per person. "?" marks an ingredient it still works without.
 // how: tools needed → cooking step. An empty key means no tools at all.
 const r = (slot, name, min, flags, ings, prep, how, end) => ({
   id: name.toLowerCase().replace(/[^a-z]+/g, '-'), slot, name, min, flags, prep, how, end,
   ings: ings.split(', ').map((s) => { const [i, a] = s.split(' '); return { id: i.replace('?', ''), opt: i.endsWith('?'), amt: +a }; }),
 });
-export const RECIPES = [
-  // Breakfasts
-  r('b', 'Berry overnight oats', 5, 'k', 'oats .5, milk .6, yogurt .25, berries .33, chia? 1, honey? .5', 'Stir everything except the berries together in a jar.', { '': 'Chill overnight, or for at least 4 hours.' }, 'Top with the berries.'),
-  r('b', 'Veggie scramble', 12, 'k', 'egg 3, spinach 1.5, pepper .5, cheddar? .15, butter .5', 'Dice the pepper and beat the eggs.', { 'stove+pan': 'Soften the pepper in the pan, wilt the spinach, then scramble in the eggs.', microwave: 'Microwave everything in a greased bowl, stirring every 30 seconds, until set.' }, 'Season and serve hot.'),
-  r('b', 'Banana oat pancakes', 15, 'k', 'banana 1, egg 2, oats .5, oil .5', 'Mash the banana and mix with the eggs and oats. Rest 5 minutes.', { 'stove+pan': 'Fry small pancakes in the oil, about 2 minutes a side.' }, 'Stack and serve warm.'),
-  r('b', 'Yogurt and berry bowl', 5, 'k', 'yogurt 1, berries .5, almonds? .1, honey? .5', 'Thaw the berries for a few minutes.', { '': 'Spoon the yogurt into a bowl and pile on the berries.' }, 'Finish with any toppings on your list.'),
-  r('b', 'Smashed avocado toast', 8, 'k', 'bread 2, avocado .5, tomato .5, chickpeas .15, lemon .25', 'Smash the avocado and chickpeas with lemon juice. Slice the tomato.', { toaster: 'Toast the bread.', 'oven+sheet': 'Toast the bread at 400°F for 5 minutes.', 'stove+pan': 'Toast the bread in a dry pan.' }, 'Spread, top with tomato and season.'),
-  r('b', 'Breakfast tacos', 12, 'k', 'egg 2, tortilla 2, salsa .15, cheddar? .15, avocado? .25', 'Beat the eggs with a pinch of salt.', { 'stove+pan': 'Warm the tortillas in the pan, then softly scramble the eggs.', microwave: 'Microwave the eggs, stirring every 30 seconds, then warm the tortillas for 20 seconds.' }, 'Fill the tortillas and spoon over the salsa.'),
-  r('b', 'Sweet potato hash', 25, 'k', 'sweet 1, pepper .5, onion .25, egg? 2, oil 1, paprika .25', 'Dice the vegetables small and toss with the oil and paprika.', { 'stove+pan': 'Fry for 15 minutes until crisp.', airfryer: 'Air fry at 390°F for 15 minutes, shaking halfway.', 'oven+sheet': 'Roast at 425°F for 20 minutes.' }, 'If you are using eggs, make wells, crack them in and cook until set.'),
-  r('b', 'Green berry smoothie', 5, 'k', 'banana 1, berries .75, milk 1, spinach 1, pb? 1', 'Peel the banana.', { blender: 'Blend everything until smooth.' }, 'Pour and drink straight away.'),
-  r('b', 'Savory cottage cheese bowl', 5, '', 'cottage 1, tomato 1, cucumber .5', 'Chop the tomato and cucumber.', { '': 'Pile the vegetables over the cottage cheese.' }, 'Finish with black pepper.'),
-  r('b', 'Banana nut-butter toast', 5, 'k', 'bread 2, pb 2, banana 1', 'Slice the banana.', { toaster: 'Toast the bread.', '': 'Use the bread as it is, no toasting needed.' }, 'Spread and top with banana.'),
-  r('b', 'Golden tofu scramble', 15, '', 'tofu 6, spinach 1.5, pepper .5, onion .25, curry .25, oil .5', 'Crumble the tofu. Dice the pepper and onion.', { 'stove+pan': 'Fry the vegetables in the oil for 5 minutes, then add the tofu and curry powder for 5 more.', microwave: 'Microwave the vegetables for 3 minutes, stir in the rest and cook 3 more.' }, 'Season well.'),
-  r('b', 'Broccoli egg bites', 20, 'k', 'egg 3, broccoli .5, mozz? .15', 'Chop the broccoli fine and mix with the beaten eggs.', { oven: 'Bake in an ovenproof cup at 350°F for 18 minutes.', airfryer: 'Air fry in small cups at 320°F for 12 minutes.', microwave: 'Microwave in a mug for 90 seconds, stirring once.' }, 'Rest for a minute before eating.'),
-  r('l', 'Turkey zucchini skillet', 15, '', 'turkey 5, zucchini 1, spinach 1, paprika .25, oil .5', 'Dice the zucchini.', { 'stove+pan': 'Brown the turkey in the oil with the paprika, add the zucchini for 5 minutes, then wilt the spinach.' }, 'Season and serve.'),
-  r('b', 'Coconut chia pudding', 5, 'k', 'chia 3, cocomilk .25, berries .5', 'Whisk the chia with the coconut milk and an equal splash of water.', { '': 'Chill overnight, or for at least 2 hours.' }, 'Top with the berries.'),
-  r('b', 'Warm apple oatmeal', 10, 'k', 'oats .5, milk 1, apple 1, walnuts? .1', 'Dice the apple.', { 'stove+pot': 'Simmer everything for 6 minutes, stirring.', microwave: 'Microwave in a deep bowl for 3 minutes, stirring halfway.' }, 'Let it stand for a minute to thicken.'),
-  r('b', 'Smoked salmon bagel', 6, '', 'bagel 1, smoked 2, creamcheese 2, cucumber .25, lemon? .25', 'Split the bagel and slice the cucumber thin.', { toaster: 'Toast the bagel.', '': 'Use the bagel as it is, no toasting needed.' }, 'Spread with the cream cheese and layer on the salmon and cucumber.'),
-  r('b', 'Bacon and egg sandwich', 12, 'k', 'bacon 2, egg 1, bread 2, tomato .5', 'Slice the tomato.', { 'stove+pan': 'Fry the bacon until crisp, then fry the egg in the same pan.' }, 'Stack between the bread while hot.'),
-  r('b', 'Shakshuka', 25, '', 'egg 2, tomatoes .75, pepper .5, onion .33, garlic 1, paprika .25, cumin .25, bread? 1', 'Slice the pepper and onion and mince the garlic.', { 'stove+pan': 'Soften the pepper and onion for 6 minutes, add the garlic, spices and tomatoes for 8 more, then make wells, crack in the eggs, cover and cook until set.' }, 'Season and eat straight from the pan.'),
-  r('b', 'Granola and yogurt parfait', 4, 'k', 'granola .4, yogurt .75, berries .5', 'Thaw the berries for a few minutes.', { '': 'Layer the yogurt, berries and granola in a glass.' }, 'Eat straight away while the granola is crunchy.'),
-  r('b', 'Mango coconut overnight oats', 6, 'k', 'mango .5, oats .5, cocomilk .15, chia? 1', 'Dice the mango.', { '': 'Stir the oats and coconut milk with half a cup of water in a jar and chill overnight, or for at least 4 hours.' }, 'Top with the mango.'),
-  r('b', 'Apple cinnamon French toast', 15, 'k', 'bread 2, egg 2, milk .25, apple .5, cinnamon .15, butter .5, maple? 1', 'Beat the eggs with the milk and cinnamon. Slice the apple and soak the bread.', { 'stove+pan': 'Fry the apple until soft and set it aside, then fry the bread for 3 minutes a side.' }, 'Pile the apple on top.'),
-  r('b', 'Huevos rancheros', 15, '', 'egg 2, corntort 2, blackbeans .33, salsa .2, avocado? .25', 'Drain the beans.', { 'stove+pan': 'Warm the beans and tortillas in the pan and set aside, then fry the eggs.' }, 'Stack the tortillas, beans and eggs and spoon over the salsa.'),
-  r('b', 'Sausage and kale hash', 25, '', 'sausage 3, potato 1, kale 1, onion .25, paprika .15', 'Dice the potato small and chop the kale and onion.', { 'stove+pan': 'Fry the potato and sausage for 15 minutes, breaking up the meat, then add the kale and onion for 5 more.', 'oven+sheet': 'Roast the potato and crumbled sausage at 425°F for 20 minutes, adding the kale and onion for the last 6.' }, 'Check the sausage reads 160°F and season.'),
-  r('b', 'Pesto eggs on toast', 10, '', 'egg 2, pesto 1, bread 2, tomato .5', 'Slice the tomato.', { 'stove+pan': 'Warm the pesto in the pan, crack in the eggs and fry until the whites are set.' }, 'Serve over the bread with the tomato.'),
-  r('b', 'Ricotta berry toast', 6, 'k', 'bread 2, ricotta .33, berries .5, honey? .5', 'Thaw the berries for a few minutes.', { toaster: 'Toast the bread.', '': 'Use the bread as it is, no toasting needed.' }, 'Spread with the ricotta and spoon over the berries.'),
-  r('b', 'Cocoa banana oatmeal', 8, 'k', 'oats .5, cocoa 1, banana 1, milk 1, pb? 1', 'Slice the banana.', { 'stove+pot': 'Simmer the oats, cocoa and milk for 6 minutes, stirring.', microwave: 'Microwave the oats, cocoa and milk in a deep bowl for 3 minutes, stirring halfway.' }, 'Stir in the banana.'),
-  r('b', 'Mango yogurt smoothie', 5, 'k', 'mango .75, yogurt .75, milk .25, honey? .5', 'Peel and dice the mango.', { blender: 'Blend everything with a few ice cubes.' }, 'Pour and drink straight away.'),
-  r('b', 'Miso egg rice bowl', 20, '', 'egg 2, rice .25, miso .5, spinach 1.5, scallion 1', 'Slice the scallion. Loosen the miso with a spoon of hot water.', { 'stove+pan+pot': 'Simmer the rice in the pot. Fry the eggs in the pan, then wilt the spinach.', 'stove+pan+ricecooker': 'Start the rice cooker. Fry the eggs in the pan, then wilt the spinach.' }, 'Pile onto the rice and drizzle with the miso.'),
-  r('b', 'Spinach and feta egg wrap', 10, 'k', 'egg 2, tortilla 1, spinach 1.5, feta .15', 'Beat the eggs.', { 'stove+pan': 'Wilt the spinach, scramble in the eggs and warm the tortilla.', microwave: 'Microwave the spinach and eggs for 2 minutes, stirring halfway, then warm the tortilla for 20 seconds.' }, 'Crumble over the feta and roll up.'),
-  r('b', 'Baked berry oats', 25, 'k', 'oats .5, egg 1, banana .5, berries .4, milk .33', 'Mash the banana and mix with everything else.', { oven: 'Bake in an ovenproof dish at 350°F for 22 minutes.', airfryer: 'Air fry in a small dish at 330°F for 14 minutes.', microwave: 'Microwave in a bowl for 3 minutes.' }, 'Let it stand for a few minutes to firm up.'),
-  r('b', 'Chickpea and sweet potato hash', 25, '', 'chickpeas .5, sweet .75, kale 1, onion .25, paprika .25, oil .5', 'Dice the sweet potato small. Drain the chickpeas and chop the kale and onion.', { 'stove+pan': 'Fry the sweet potato in the oil for 12 minutes, then add everything else for 6 more.', 'oven+sheet': 'Roast everything but the kale at 425°F for 20 minutes, adding the kale for the last 4.', airfryer: 'Air fry everything but the kale at 390°F for 14 minutes, adding the kale for the last 3.' }, 'Season well.'),
-  r('b', 'Pineapple green smoothie', 5, 'k', 'pineapple .75, banana 1, cocobev 1, spinach 1, chia? 1', 'Peel the banana.', { blender: 'Blend everything until smooth.' }, 'Pour and drink straight away.'),
-  r('b', 'Steak and eggs', 15, '', 'steak 4, egg 2, tomato 1, oil .25', 'Halve the tomato.', { 'stove+pan': 'Sear the steak in the oil for 3 minutes a side and rest it. Fry the tomato and eggs in the same pan.' }, 'Check the steak reads 145°F, then slice.'),
+// Meals come from TheMealDB, built by scripts/recipes.js. slot is where a dish belongs: b breakfast, l lunch only, d dinner only, m lunch or dinner.
+// Ingredient rows are [food, amount for one helping, wording in the original recipe, 1 if it works without it].
+const BANK = bank.map(({ tools, ings, ...x }) => ({ ...x, sourced: true, how: { [tools]: '' }, ings: ings.map(([id, amt, said, opt]) => ({ id, amt, said, opt: !!opt })) }));
 
-  // Lunches and dinners
-  r('d', 'Lemon chicken, broccoli and potatoes', 35, 'k', 'chicken 6, potato 1, broccoli 1.25, lemon .5, garlic 2, oil 1', 'Cut the potato small. Toss everything with oil, garlic and lemon.', { 'oven+sheet': 'Roast at 425°F for 15 minutes, add the broccoli and roast 12 more.', airfryer: 'Air fry the potatoes at 390°F for 10 minutes, add the rest for 12 more.' }, 'Check the chicken reads 165°F, then squeeze over more lemon.'),
-  r('m', 'Chicken and broccoli stir-fry', 25, 'k', 'thigh 5, broccoli 1, pepper .5, rice .33, soysauce 1, garlic 1, oil .5', 'Slice the chicken and vegetables thin.', { 'stove+pan+pot': 'Simmer the rice in the pot. Sear the chicken in the pan, add the vegetables and sauce for 4 minutes.', 'stove+pan+ricecooker': 'Start the rice cooker. Sear the chicken, add the vegetables and sauce for 4 minutes.' }, 'Check the chicken reads 165°F and serve over the rice.'),
-  r('m', 'Turkey chili', 40, 'k', 'turkey 5, kidney .5, tomatoes .75, onion .5, pepper .5, chili .75, cumin .25', 'Dice the onion and pepper. Drain the beans.', { 'stove+pot': 'Brown the turkey and vegetables, add the rest and simmer for 25 minutes.', slowcooker: 'Break up the turkey, add everything and cook on low for 7 hours.', pressure: 'Cook everything at high pressure for 12 minutes.' }, 'Taste, season and serve.'),
-  r('m', 'Beef tacos', 20, 'k', 'beef 5, tortilla 2, lettuce 1, tomato .5, cheddar? .2, salsa .12, chili .5', 'Shred the lettuce and dice the tomato.', { 'stove+pan': 'Brown the beef with the chili powder until it reads 160°F, then warm the tortillas.' }, 'Fill and top.'),
-  r('m', 'Smoky black bean tacos', 15, 'k', 'blackbeans .66, corntort 3, cabbage .75, avocado .5, lime .5, paprika .25, cumin .25', 'Shred the cabbage and dress it with lime.', { 'stove+pan': 'Warm the beans with the spices, then the tortillas.', microwave: 'Microwave the beans and spices for 2 minutes, then the tortillas for 30 seconds.' }, 'Fill with beans, slaw and avocado.'),
-  r('d', 'Coconut lentil curry', 35, 'h', 'lentils .4, cocomilk .33, tomatoes .5, onion .33, spinach 1, curry .75', 'Rinse the lentils and dice the onion.', { 'stove+pot': 'Simmer everything but the spinach with 1.5 cups water per person for 25 minutes.', pressure: 'Cook everything but the spinach with 1 cup water per person at high pressure for 9 minutes.', slowcooker: 'Cook everything but the spinach with 1 cup water per person on low for 7 hours.' }, 'Stir in the spinach to wilt.'),
-  r('m', 'Chickpea curry with rice', 30, 'h', 'chickpeas .6, rice .33, tomatoes .5, cocomilk .25, onion .33, garlic 1, curry .75', 'Dice the onion, mince the garlic and drain the chickpeas.', { 'stove+pot+pan': 'Simmer the rice in the pot. Cook the curry in the pan for 15 minutes.', 'stove+pot+ricecooker': 'Start the rice cooker. Simmer the curry in the pot for 15 minutes.', 'microwave+ricecooker': 'Start the rice cooker. Microwave the curry in a covered bowl for 10 minutes, stirring twice.' }, 'Spoon the curry over the rice.'),
-  r('d', 'Salmon with green beans and potatoes', 35, '', 'salmon 6, greenbeans 1.25, potato 1, lemon .5, oil .75', 'Cut the potato small and toss the vegetables with oil.', { 'oven+sheet': 'Roast the potatoes at 425°F for 15 minutes, add the salmon and beans for 12 more.', airfryer: 'Air fry the potatoes at 390°F for 12 minutes, add the salmon and beans for 9 more.' }, 'Check the salmon reads 145°F and finish with lemon.'),
-  r('m', 'Lime fish tacos', 20, 'k', 'tilapia 5, corntort 3, cabbage 1, lime .5, yogurt? .12, paprika .25, oil .5', 'Shred the cabbage and dress it with lime. Rub the fish with oil and paprika.', { 'stove+pan': 'Fry the fish for 3 minutes a side.', airfryer: 'Air fry the fish at 390°F for 9 minutes.', 'oven+sheet': 'Bake the fish at 425°F for 11 minutes.', grill: 'Grill the fish on foil for 8 minutes.' }, 'Check the fish reads 145°F, flake it into the tortillas and top.'),
-  r('d', 'Garlic shrimp spaghetti', 20, 'h', 'shrimp 5, pasta 3, garlic 3, lemon .5, spinach 1.5, butter 1, flakes? .1', 'Thaw the shrimp and slice the garlic.', { 'stove+pot+pan': 'Boil the pasta. Cook the shrimp in the pan with garlic until pink, then wilt in the spinach.' }, 'Toss with the pasta and lemon.'),
-  r('d', 'Turkey bolognese', 25, 'k', 'turkey 4, pasta 3, marinara .6, onion .25, parm? 1', 'Dice the onion.', { 'stove+pot+pan': 'Boil the pasta. Brown the turkey and onion in the pan, add the sauce and simmer 10 minutes.' }, 'Check the turkey reads 165°F and toss together.'),
-  r('d', 'Lentil bolognese', 35, 'k', 'lentils .4, pasta 2.5, marinara .5, carrot 1, parm? 1', 'Grate the carrot and rinse the lentils.', { 'stove+pot+pan': 'Simmer the lentils and carrot in the pan with 1 cup water per person for 22 minutes, then add the sauce. Boil the pasta in the pot.' }, 'Toss together.'),
-  r('m', 'Satay-style noodles', 15, 'k', 'noodles 2.5, pb 2, soysauce 1, carrot 1, cabbage 1, lime .5, tofu? 3', 'Shred the carrot and cabbage. Whisk the nut or seed butter, sauce and lime with a splash of hot water.', { 'stove+pot': 'Boil the noodles, adding the vegetables for the last minute, then drain.', microwave: 'Cover the noodles with water and microwave for 5 minutes. Add the vegetables for 1 more, then drain.' }, 'Toss with the sauce. Cube in the tofu if it is on your list.'),
-  r('m', 'Crispy tofu rice bowl', 30, 'k', 'tofu 9, rice .33, cucumber .5, carrot 1, soysauce 1, sesameoil .5', 'Press and cube the tofu. Slice the cucumber and carrot.', { 'airfryer+ricecooker': 'Start the rice cooker. Air fry the tofu at 390°F for 14 minutes.', 'stove+pan+pot': 'Simmer the rice in the pot. Fry the tofu in the pan until crisp, about 10 minutes.', 'stove+pan+ricecooker': 'Start the rice cooker. Fry the tofu until crisp, about 10 minutes.', 'oven+sheet+ricecooker': 'Start the rice cooker. Bake the tofu at 425°F for 22 minutes.' }, 'Build the bowls and drizzle with the sauces.'),
-  r('d', 'Chicken fajitas', 25, 'k', 'chicken 5.5, pepper 1, onion .5, tortilla 2, lime .5, chili .5, cumin .25, oil .5', 'Slice everything into strips and toss with oil and spices.', { 'stove+pan': 'Sear in a hot pan for 9 minutes.', 'oven+sheet': 'Roast at 425°F for 18 minutes.', airfryer: 'Air fry at 390°F for 12 minutes.', grill: 'Grill in a foil tray or basket for 12 minutes.' }, 'Check the chicken reads 165°F, squeeze over lime and wrap.'),
-  r('m', 'Greek chicken salad', 25, '', 'chicken 6, lettuce 2, tomato 1, cucumber .5, feta? .15, lemon .5, oil 1', 'Chop the salad. Rub the chicken with half the oil.', { 'stove+pan': 'Sear the chicken for 6 minutes a side.', grill: 'Grill the chicken for 6 minutes a side.', airfryer: 'Air fry the chicken at 375°F for 16 minutes.', 'oven+sheet': 'Bake the chicken at 425°F for 20 minutes.' }, 'Check the chicken reads 165°F, slice and dress with lemon and oil.'),
-  r('l', 'Greek chickpea salad', 10, '', 'chickpeas .6, cucumber .5, tomato 1, pepper .5, feta? .2, lemon .5, oil 1', 'Drain the chickpeas and chop the vegetables.', { '': 'Toss everything with the lemon and oil.' }, 'Rest for 5 minutes so the flavors mix.'),
-  r('l', 'Tuna avocado lettuce wraps', 10, '', 'tuna 1.25, avocado .5, lettuce 2, lemon .25, scallion? 1', 'Drain the tuna and mash with the avocado and lemon.', { '': 'Spoon into whole lettuce leaves.' }, 'Scatter with scallions if you have them.'),
-  r('l', 'Hummus veggie wrap', 10, 'k', 'hummus .25, tortilla 1, cucumber .5, carrot 1, tomato .5, spinach 1', 'Slice the vegetables into strips and grate the carrot.', { '': 'Spread the hummus on the tortilla and layer on the vegetables.' }, 'Roll tight and cut in half.'),
-  r('m', 'Cauliflower egg fried rice', 20, '', 'egg 3, cauli 2, carrot 1, peas? .25, scallion 1, soysauce 1, sesameoil .5', 'Grate the cauliflower into rice-sized bits. Dice the carrot.', { 'stove+pan': 'Stir-fry the vegetables for 6 minutes, push aside, scramble the eggs and mix.' }, 'Finish with the sauces and scallions.'),
-  r('m', 'Egg fried rice', 25, 'k', 'egg 2, rice .33, peas .33, carrot 1, scallion 1, soysauce 1, oil 1', 'Dice the carrot and slice the scallions.', { 'stove+pan+pot': 'Simmer the rice in the pot. Fry the vegetables in the pan, scramble in the eggs, then add the rice.', 'stove+pan+ricecooker': 'Cook the rice in the rice cooker. Fry the vegetables, scramble in the eggs, then add the rice.' }, 'Season with the sauce.'),
-  r('d', 'Pork chops with apple and cabbage', 25, 'k', 'pork 6, cabbage 1.5, apple .5, oil .75', 'Slice the apple and cabbage.', { 'stove+pan': 'Sear the pork for 4 minutes a side and rest it. Cook the apple and cabbage in the same pan for 8 minutes.', 'oven+sheet': 'Roast everything at 425°F for 18 minutes.', airfryer: 'Air fry everything at 375°F for 14 minutes.' }, 'Check the pork reads 145°F and rest for 3 minutes.'),
-  r('d', 'Steak, pepper and mushroom skillet', 20, '', 'steak 6, pepper 1, mushroom 1, onion .5, soysauce .75, oil .5', 'Slice the steak and vegetables.', { 'stove+pan': 'Sear the steak for 3 minutes and rest it. Cook the vegetables for 7 minutes, then return the steak.', grill: 'Grill the steak whole for 4 minutes a side, with the vegetables in foil.' }, 'Toss with the sauce.'),
-  r('m', 'Turkey burger lettuce wraps', 30, 'k', 'turkey 6, sweet 1, lettuce 1.5, tomato .5, onion .15, oil .5', 'Shape the turkey into patties. Cut the sweet potato into fries and oil them.', { airfryer: 'Air fry the fries at 390°F for 12 minutes, then the patties for 11 minutes.', 'oven+sheet': 'Bake the fries at 425°F for 10 minutes, add the patties for 17 more.' }, 'Check the patties read 165°F and wrap in lettuce.'),
-  r('m', 'Salsa chicken and beans', 30, 'k', 'chicken 6, salsa .35, blackbeans .4, corn? .25, cumin .25', 'Drain the beans.', { slowcooker: 'Cook everything on low for 6 hours.', pressure: 'Cook everything at high pressure for 12 minutes.', 'stove+pot': 'Simmer everything, covered, for 25 minutes.' }, 'Check the chicken reads 165°F, then shred and stir.'),
-  r('m', 'Minestrone', 30, 'k', 'kidney .5, tomatoes .5, carrot 1, zucchini .5, onion .33, pasta 1, broth 1.5, italian .33', 'Dice the vegetables and break the pasta into short pieces.', { 'stove+pot': 'Simmer the vegetables, beans and broth for 12 minutes, then add the pasta for 10.', slowcooker: 'Cook everything but the pasta on low for 7 hours, then add the pasta for 25 minutes.', pressure: 'Cook everything at high pressure for 5 minutes.' }, 'Taste and season.'),
-  r('m', 'Broccoli cheddar baked potato', 30, 'k', 'potato 2, broccoli 1, cheddar .35, scallion? 1', 'Prick the potatoes and chop the broccoli.', { microwave: 'Microwave the potatoes for 9 minutes, turning once, then the broccoli for 2.', airfryer: 'Air fry the potatoes at 400°F for 40 minutes, adding the broccoli for the last 7.', 'oven+sheet': 'Bake the potatoes at 425°F for 50 minutes, adding the broccoli for the last 12.' }, 'Split, fill and let the cheese melt.'),
-  r('m', 'Sweet potato and black bean bowl', 30, 'k', 'sweet 1.25, blackbeans .5, avocado .5, lime .5, cumin .25, cilantro? .15', 'Dice the sweet potato and drain the beans.', { microwave: 'Microwave the sweet potato for 7 minutes, add the beans and cumin for 2 more.', airfryer: 'Air fry the sweet potato at 390°F for 15 minutes, then stir through the beans and cumin.', 'oven+sheet': 'Roast the sweet potato at 425°F for 22 minutes, adding the beans and cumin for the last 5.' }, 'Top with avocado and lime.'),
-  r('m', 'Black bean quesadillas', 15, 'k', 'blackbeans .4, tortilla 2, cheddar .3, salsa .15', 'Mash the beans lightly and spread with the cheese over the tortillas. Fold.', { 'stove+pan': 'Fry for 3 minutes a side.', microwave: 'Microwave for 90 seconds.', airfryer: 'Air fry at 375°F for 6 minutes.', 'oven+sheet': 'Bake at 425°F for 9 minutes.' }, 'Cut into wedges and serve with the salsa.'),
-  r('l', 'Pita pizza', 15, 'k', 'mozz .4, pita 1.5, marinara .25, tomato .5, spinach .5', 'Spread the sauce on the pitas and add the toppings.', { 'oven+sheet': 'Bake at 425°F for 9 minutes.', airfryer: 'Air fry at 375°F for 5 minutes.' }, 'Slice while hot.'),
-  r('d', 'Spinach paneer with rice', 30, 'h', 'paneer 4, spinach 4, rice .25, tomatoes .33, onion .5, curry .5', 'Cube the paneer and dice the onion.', { 'stove+pan+pot': 'Simmer the rice in the pot. Brown the paneer in the pan, add the onion, curry and tomatoes for 10 minutes, then the spinach.', 'stove+pan+ricecooker': 'Start the rice cooker. Brown the paneer, add the onion, curry and tomatoes for 10 minutes, then the spinach.' }, 'Serve over the rice.'),
-  r('m', 'Quinoa power bowl', 25, '', 'chickpeas .4, quinoa .33, broccoli 1, carrot 1, lemon .5, oil .75', 'Rinse the quinoa. Chop the broccoli and grate the carrot.', { 'stove+pot': 'Simmer the quinoa for 15 minutes, laying the broccoli on top for the last 4.', ricecooker: 'Cook the quinoa in the rice cooker, adding the broccoli for the last 5 minutes.', pressure: 'Cook the quinoa at high pressure for 1 minute, release after 10, then steam the broccoli in the heat.', microwave: 'Microwave the quinoa in twice its water for 12 minutes, then the broccoli for 2.' }, 'Toss with the chickpeas, carrot, lemon and oil.'),
-  r('d', 'Chicken and zucchini kebabs', 30, 'k', 'chicken 6, zucchini .75, pepper .75, onion .33, lemon .5, paprika .33, oil .75', 'Cube everything, toss with oil and paprika, and skewer or leave loose.', { grill: 'Grill for 12 minutes, turning often.', airfryer: 'Air fry at 390°F for 14 minutes.', 'oven+sheet': 'Roast at 425°F for 20 minutes.' }, 'Check the chicken reads 165°F and finish with lemon.'),
-  r('d', 'Turkey zucchini marinara skillet', 20, 'k', 'turkey 6, zucchini 1.5, tomatoes .4, garlic 2, italian .33, oil .5', 'Slice the zucchini and garlic.', { 'stove+pan': 'Brown the turkey in the oil, add everything else and simmer for 10 minutes.' }, 'Check the turkey reads 165°F and season.'),
-  r('d', 'Coconut shrimp curry', 20, 'h', 'shrimp 6, cocomilk .33, pepper .75, greenbeans 1, curry .75, lime .5', 'Thaw the shrimp. Slice the pepper.', { 'stove+pan': 'Simmer the coconut milk, curry powder and vegetables for 7 minutes, then the shrimp for 3.', 'stove+pot': 'Simmer the coconut milk, curry powder and vegetables for 7 minutes, then the shrimp for 3.' }, 'Finish with lime once the shrimp are pink.'),
-  r('l', 'Silky tomato soup and toast', 25, 'k', 'tomatoes 1, bread 2, onion .33, garlic 2, cocomilk .12, italian .33', 'Chop the onion and garlic.', { 'blender+stove+pot': 'Simmer everything but the bread for 15 minutes. Cool a little, then blend smooth.', 'blender+microwave': 'Microwave everything but the bread for 8 minutes. Cool a little, then blend smooth.' }, 'Serve with the bread, toasted if you can.'),
-  r('d', 'Baked tilapia with zucchini and tomato', 25, 'k', 'tilapia 6, zucchini 1, tomato 1, lemon .5, italian .33, oil .75', 'Slice the vegetables thin and toss with oil and seasoning.', { 'oven+sheet': 'Bake everything at 425°F for 15 minutes.', airfryer: 'Air fry everything at 375°F for 11 minutes.', microwave: 'Microwave, covered, for 6 minutes.', 'stove+pan': 'Soften the vegetables for 5 minutes, lay the fish on top, cover and steam for 7.' }, 'Check the fish reads 145°F and finish with lemon.'),
-  r('m', 'Cabbage roll soup', 35, 'k', 'beef 5, cabbage 1.5, tomatoes .75, carrot 1, onion .33, rice? .1, paprika .25', 'Shred the cabbage, slice the carrot and dice the onion.', { 'stove+pot': 'Brown the beef, add everything with 1 cup water per person and simmer for 25 minutes.', slowcooker: 'Break up the beef, add everything with 1 cup water per person and cook on low for 7 hours.', pressure: 'Cook everything with 1 cup water per person at high pressure for 12 minutes.' }, 'Taste and season.'),
-  r('m', 'Creamy mushroom and pea rice', 30, 'k', 'mushroom 1, rice .4, peas .33, onion .33, broth 1, butter .5, parm? 2', 'Slice the mushrooms and dice the onion.', { ricecooker: 'Cook everything but the peas in the rice cooker, then stir in the peas.', 'stove+pot': 'Soften the onion and mushrooms, add the rice and broth and simmer for 18 minutes, then add the peas.', pressure: 'Cook everything but the peas at high pressure for 6 minutes, then stir in the peas.' }, 'Beat well until creamy.'),
-  r('m', 'Coconut tofu noodle soup', 20, 'h', 'tofu 6, noodles 2, cocomilk .25, mushroom .75, spinach 1, broth 1.5, curry .5, lime .5', 'Cube the tofu and slice the mushrooms.', { 'stove+pot': 'Simmer the broth, coconut milk, curry powder and mushrooms for 6 minutes, then add the noodles and tofu for 5.', microwave: 'Microwave the broth, coconut milk, curry powder and mushrooms for 5 minutes, then add the noodles and tofu for 5.' }, 'Stir in the spinach and lime.'),
-  r('d', 'Roast cauliflower and chickpeas', 30, '', 'chickpeas .5, cauli 1.5, lemon .5, paprika .33, oil 1, yogurt? .25', 'Break the cauliflower into florets and toss with the chickpeas, oil and paprika.', { 'oven+sheet': 'Roast at 425°F for 25 minutes.', airfryer: 'Air fry at 390°F for 15 minutes.' }, 'Finish with lemon, and yogurt if it is on your list.'),
-  r('l', 'Black bean and avocado salad', 10, 'k', 'blackbeans .5, corn? .4, tomato 1, avocado .5, lime .5, cilantro? .2', 'Drain the beans, thaw the corn and dice the rest.', { '': 'Toss everything with the lime.' }, 'Season and serve cold.'),
-  r('l', 'Tuna and chickpea salad', 10, '', 'tuna 1, chickpeas .35, cucumber .5, tomato .5, lemon .5, oil .75', 'Drain the tuna and chickpeas. Chop the vegetables.', { '': 'Toss everything with the lemon and oil.' }, 'Season with black pepper.'),
-  r('m', 'Tofu cauliflower fried rice', 25, '', 'tofu 9, cauli 2, cabbage .5, scallion 1, soysauce 1, sesameoil 1', 'Crumble the tofu. Grate the cauliflower into rice-sized bits and shred the cabbage.', { 'stove+pan': 'Fry the tofu in the oil until golden, about 8 minutes, then add the vegetables for 5.' }, 'Finish with the sauce and scallions.'),
-  r('d', 'Creamy chicken curry', 35, 'h', 'thigh 6, yogurt .2, tomatoes .5, onion .5, garlic 2, ginger 1, curry 1, rice .33', 'Cube the chicken. Dice the onion and mince the garlic and ginger.', { 'stove+pan+pot': 'Simmer the rice in the pot. Brown the chicken and onion in the pan, add the garlic, ginger, curry powder and tomatoes and simmer for 15 minutes. Take it off the heat.', 'stove+pan+ricecooker': 'Start the rice cooker. Brown the chicken and onion in the pan, add the garlic, ginger, curry powder and tomatoes and simmer for 15 minutes. Take it off the heat.' }, 'Check the chicken reads 165°F, stir in the yogurt and serve over the rice.'),
-  r('m', 'Pesto chicken pasta', 25, 'k', 'chicken 5, pesto 2, pasta 3, tomato 1, spinach 1', 'Slice the chicken and dice the tomato.', { 'stove+pot+pan': 'Boil the pasta in the pot. Sear the chicken in the pan for 8 minutes, then add the tomato and spinach for 2.' }, 'Check the chicken reads 165°F and toss everything with the pesto.'),
-  r('d', 'Sweet garlic chicken with green beans', 30, 'k', 'thigh 6, honey 1, soysauce 1, garlic 3, rice .33, greenbeans 1', 'Slice the chicken and mince the garlic.', { 'stove+pan+pot': 'Simmer the rice in the pot. Brown the chicken for 8 minutes, add the green beans and garlic for 4, then the sauce and sweetener until sticky.', 'stove+pan+ricecooker': 'Start the rice cooker. Brown the chicken for 8 minutes, add the green beans and garlic for 4, then the sauce and sweetener until sticky.' }, 'Check the chicken reads 165°F and serve over the rice.'),
-  r('d', 'Barbecue chicken with corn and slaw', 30, 'k', 'thigh 6, bbq 2, corn .5, cabbage 1.5, yogurt? .1, lemon .25', 'Shred the cabbage and dress it with lemon. Coat the chicken in the sauce.', { 'oven+sheet': 'Bake the chicken at 425°F for 22 minutes, adding the corn for the last 5.', airfryer: 'Air fry the chicken at 380°F for 16 minutes, adding the corn for the last 4.', grill: 'Grill the chicken for 7 minutes a side, with the corn in foil.', slowcooker: 'Cook the chicken and corn on low for 6 hours.' }, 'Check the chicken reads 165°F and serve with the slaw.'),
-  r('m', 'Chicken shawarma pitas', 25, 'k', 'thigh 5, pita 1, cucumber .5, tomato .5, tahini 1, lemon .5, cumin .5, paprika .5', 'Slice the chicken and toss with the spices. Chop the vegetables and loosen the tahini with lemon and water.', { 'stove+pan': 'Sear the chicken for 10 minutes until charred at the edges.', 'oven+sheet': 'Roast the chicken at 425°F for 18 minutes.', airfryer: 'Air fry the chicken at 390°F for 12 minutes.' }, 'Check the chicken reads 165°F, fill the pitas and drizzle with the tahini.'),
-  r('m', 'Chicken tortilla soup', 30, 'k', 'chicken 5, tomatoes .75, blackbeans .33, corn? .25, broth 1.5, corntort 2, chili .5, lime .5', 'Drain the beans. Cut the tortillas into strips.', { 'stove+pot': 'Simmer everything but the tortillas and lime for 20 minutes.', slowcooker: 'Cook everything but the tortillas and lime on low for 6 hours.', pressure: 'Cook everything but the tortillas and lime at high pressure for 10 minutes.' }, 'Check the chicken reads 165°F, shred it, then add the lime and tortilla strips.'),
-  r('m', 'Chicken noodle soup', 30, 'k', 'chicken 4, pasta 2, carrot 1.5, onion .33, garlic 1, broth 2', 'Slice the carrot, dice the onion and break the pasta into short pieces.', { 'stove+pot': 'Simmer the chicken, vegetables and broth for 15 minutes, then add the pasta for 10.', slowcooker: 'Cook everything but the pasta on low for 6 hours, then add the pasta for 25 minutes.' }, 'Check the chicken reads 165°F, then shred it into the soup.'),
-  r('m', 'Ginger chicken rice noodles', 20, 'k', 'chicken 5, noodles 2.5, ginger 1, broccoli 1, soysauce 1, sesameoil .5', 'Slice the chicken thin. Grate the ginger and chop the broccoli.', { 'stove+pot+pan': 'Boil the noodles in the pot. Sear the chicken and ginger for 6 minutes, then add the broccoli and sauce for 4.' }, 'Check the chicken reads 165°F and toss with the noodles and oil.'),
-  r('m', 'Lemon chicken couscous with olives', 25, '', 'chicken 5, couscous .33, olives 2, tomato 1, lemon .5, oil .5', 'Dice the tomato. Cover the couscous with half a cup of boiling water per person.', { 'stove+pan': 'Sear the chicken in the oil for 6 minutes a side while the couscous stands.', grill: 'Grill the chicken for 6 minutes a side while the couscous stands.', airfryer: 'Air fry the chicken at 375°F for 16 minutes while the couscous stands.' }, 'Check the chicken reads 165°F, slice and serve over the couscous with the tomato, olives and lemon.'),
-  r('m', 'Pineapple chicken fried rice', 30, 'k', 'chicken 4, pineapple .5, rice .33, egg 1, peas .25, soysauce 1, oil .5', 'Dice the chicken small and thaw the pineapple and peas.', { 'stove+pan+pot': 'Simmer the rice in the pot. Fry the chicken in the oil for 7 minutes, scramble in the egg, then add the pineapple, peas and cooked rice.', 'stove+pan+ricecooker': 'Start the rice cooker. Fry the chicken in the oil for 7 minutes, scramble in the egg, then add the pineapple, peas and cooked rice.' }, 'Check the chicken reads 165°F and season with the sauce.'),
-  r('m', 'Turkey meatball subs', 30, 'k', 'turkey 5, bun 1, marinara .33, mozz? .15, garlic 1, italian .33', 'Mince the garlic, mix with the turkey and seasoning and roll into small balls.', { 'stove+pan': 'Brown the meatballs for 8 minutes, add the sauce and simmer for 6.', 'oven+sheet': 'Bake the meatballs at 425°F for 15 minutes, then warm the sauce over them for 3.', airfryer: 'Air fry the meatballs at 390°F for 10 minutes, then warm the sauce over them for 2.' }, 'Check the meatballs read 165°F and pile into the buns.'),
-  r('m', 'Turkey and white bean soup', 30, 'k', 'turkey 4, whitebeans .5, kale 1, carrot 1, onion .33, broth 1.5, italian .33', 'Chop the vegetables and drain the beans.', { 'stove+pot': 'Brown the turkey and onion, add everything else and simmer for 20 minutes.', slowcooker: 'Break up the turkey, add everything and cook on low for 6 hours.', pressure: 'Cook everything at high pressure for 8 minutes.' }, 'Taste and season.'),
-  r('d', 'Slow beef stew', 120, 'k', 'chuck 6, potato 1, carrot 1.5, onion .5, tomatoes .25, broth 1, garlic 2', 'Cube the beef and chop the vegetables.', { slowcooker: 'Cook everything on low for 8 hours.', pressure: 'Cook everything at high pressure for 35 minutes, then let the pressure drop for 10.', 'stove+pot': 'Brown the beef, add everything else, cover and simmer gently for 1 hour 45 minutes.' }, 'The beef should pull apart with a fork. Season to taste.'),
-  r('m', 'Korean-style beef bowl', 25, 'h', 'beef 5, rice .33, gochujang .75, ginger .5, cucumber .5, scallion 1', 'Slice the cucumber and scallion and grate the ginger.', { 'stove+pan+pot': 'Simmer the rice in the pot. Brown the beef with the ginger until it reads 160°F, then stir in the gochujang.', 'stove+pan+ricecooker': 'Start the rice cooker. Brown the beef with the ginger until it reads 160°F, then stir in the gochujang.' }, 'Serve over the rice with the cucumber and scallion.'),
-  r('d', 'Burgers with potato wedges', 35, 'k', 'beef 5, bun 1, potato 1, lettuce .5, tomato .5, cheddar? .15, oil .5', 'Shape the beef into patties. Cut the potato into wedges and oil them.', { 'oven+sheet+stove+pan': 'Roast the wedges at 425°F for 28 minutes. Fry the patties for 4 minutes a side.', 'airfryer+stove+pan': 'Air fry the wedges at 390°F for 18 minutes. Fry the patties for 4 minutes a side.', airfryer: 'Air fry the wedges at 390°F for 18 minutes, then the patties for 9.', 'oven+sheet+grill': 'Roast the wedges at 425°F for 28 minutes. Grill the patties for 4 minutes a side.' }, 'Check the patties read 160°F and build the burgers.'),
-  r('d', 'Spaghetti and meatballs', 35, 'k', 'beef 5, pasta 3, marinara .5, garlic 1, italian .33, parm? 1', 'Mince the garlic, mix with the beef and seasoning and roll into balls.', { 'stove+pot+pan': 'Boil the pasta in the pot. Brown the meatballs in the pan for 8 minutes, add the sauce and simmer for 8.' }, 'Check the meatballs read 160°F and serve over the pasta.'),
-  r('d', 'Beef and broccoli', 25, 'k', 'steak 5, broccoli 1.5, rice .33, soysauce 1, ginger .5, garlic 1, honey? .5', 'Slice the steak thin across the grain. Chop the broccoli and mince the garlic and ginger.', { 'stove+pan+pot': 'Simmer the rice in the pot. Sear the steak for 2 minutes and set aside. Cook the broccoli with a splash of water for 4 minutes, add the garlic and ginger, then return the steak with the sauce.', 'stove+pan+ricecooker': 'Start the rice cooker. Sear the steak for 2 minutes and set aside. Cook the broccoli with a splash of water for 4 minutes, add the garlic and ginger, then return the steak with the sauce.' }, 'Serve over the rice.'),
-  r('d', 'Steak with asparagus and potatoes', 35, '', 'steak 7, asparagus 1.25, potato 1, garlic 1, butter .75', 'Cut the potato small and trim the asparagus.', { 'stove+pan': 'Fry the potatoes for 15 minutes and set aside. Sear the steak for 4 minutes a side and rest it, then cook the asparagus and garlic for 4.', 'oven+sheet+grill': 'Roast the potatoes at 425°F for 25 minutes. Grill the steak and asparagus for 4 minutes a side.' }, 'Check the steak reads 145°F, rest for 3 minutes and slice.'),
-  r('d', 'Stuffed pepper skillet', 30, 'k', 'beef 4, pepper 1, rice .25, tomatoes .5, onion .33, cheddar? .15, italian .33', 'Dice the pepper and onion.', { 'stove+pan': 'Brown the beef and vegetables, add the rice, tomatoes and three quarters of a cup of water per person, cover and simmer for 18 minutes.', pressure: 'Cook everything with half a cup of water per person at high pressure for 8 minutes.' }, 'Season and serve.'),
-  r('m', 'Lamb kofta pitas', 25, '', 'lamb 5, pita 1, yogurt .2, cucumber .5, tomato .5, cumin .5, garlic 1', 'Mince the garlic, mix with the lamb and cumin and shape into short logs. Chop the vegetables.', { 'stove+pan': 'Fry the kofta for 10 minutes, turning.', grill: 'Grill the kofta for 10 minutes, turning.', airfryer: 'Air fry the kofta at 390°F for 10 minutes.', 'oven+sheet': 'Bake the kofta at 425°F for 15 minutes.' }, 'Check the lamb reads 160°F and fill the pitas with everything.'),
-  r('d', 'Shepherd’s pie bowl', 40, 'k', 'lamb 4, potato 1.5, carrot 1, peas .25, onion .33, broth .33, butter .5', 'Peel and cube the potato. Dice the carrot and onion.', { 'stove+pot+pan': 'Boil the potato for 15 minutes and mash. Brown the lamb with the carrot and onion, add the broth and peas and simmer for 10 minutes.' }, 'Check the lamb reads 160°F and spoon it over the mash.'),
-  r('d', 'Sausage and kale gnocchi', 25, '', 'sausage 3.5, gnocchi 5, kale 1.5, tomatoes .5, garlic 2', 'Slice the garlic and chop the kale.', { 'stove+pan': 'Brown the sausage, breaking it up. Add the gnocchi, garlic, tomatoes and a splash of water, cover for 6 minutes, then wilt in the kale.' }, 'Check the sausage reads 160°F and season.'),
-  r('d', 'Roast sausage, peppers and potatoes', 35, 'k', 'sausage 4, pepper 1, potato 1, onion .5, oil .5, italian .33', 'Slice the vegetables and toss with the oil and seasoning.', { 'oven+sheet': 'Roast everything at 425°F for 28 minutes, turning once.', airfryer: 'Air fry everything at 380°F for 20 minutes, shaking twice.' }, 'Check the sausage reads 160°F.'),
-  r('d', 'Spaghetti carbonara', 20, '', 'bacon 3, pasta 3, egg 1.5, parm 2, peas? .25', 'Beat the eggs with the cheese and plenty of black pepper.', { 'stove+pot+pan': 'Boil the pasta in the pot. Crisp the bacon in the pan. Take it off the heat and add the hot drained pasta.' }, 'Stir in the eggs off the heat with a splash of pasta water until silky.'),
-  r('m', 'Pork rice noodle bowl', 25, '', 'groundpork 5, noodles 2.5, carrot 1, cucumber .5, lime .5, garlic 2, soysauce 1, cilantro? .15', 'Shred the carrot, slice the cucumber and mince the garlic.', { 'stove+pot+pan': 'Boil the noodles in the pot. Brown the pork with the garlic until crisp at the edges, then add the sauce.' }, 'Check the pork reads 160°F and pile everything over the noodles with the lime.'),
-  r('m', 'Ginger pork lettuce cups', 20, '', 'groundpork 5, lettuce 2, ginger 1, garlic 1, carrot 1, scallion 1, soysauce .75', 'Grate the carrot and ginger, mince the garlic and slice the scallion.', { 'stove+pan': 'Brown the pork with the ginger and garlic for 8 minutes, then stir in the carrot and sauce.' }, 'Check the pork reads 160°F, spoon into the lettuce leaves and scatter with scallion.'),
-  r('m', 'Pineapple pork tacos', 25, 'k', 'pork 5, pineapple .5, corntort 3, cabbage .75, chili .5, lime .5', 'Dice the pork and toss with the chili powder. Shred the cabbage and dress it with lime.', { 'stove+pan': 'Sear the pork for 7 minutes, add the pineapple for 3, then warm the tortillas.', airfryer: 'Air fry the pork and pineapple at 390°F for 10 minutes.', grill: 'Grill the pork whole for 5 minutes a side with the pineapple in foil, then dice.' }, 'Check the pork reads 145°F and fill the tortillas.'),
-  r('m', 'Kimchi fried rice', 25, 'h', 'egg 2, kimchi .5, rice .33, scallion 1, sesameoil .5, oil .5', 'Chop the kimchi and slice the scallion.', { 'stove+pan+pot': 'Simmer the rice in the pot. Fry the kimchi in the oil for 4 minutes, add the cooked rice and press until crisp, then fry the eggs.', 'stove+pan+ricecooker': 'Start the rice cooker. Fry the kimchi in the oil for 4 minutes, add the cooked rice and press until crisp, then fry the eggs.' }, 'Top with the eggs and scallion and drizzle with the sesame oil.'),
-  r('m', 'Bacon, potato and corn chowder', 35, 'k', 'bacon 2, potato 1.25, corn .5, onion .33, broth 1, milk .5', 'Dice the potato and onion. Chop the bacon.', { 'stove+pot': 'Crisp the bacon, soften the onion, then add the potato, corn and broth for 18 minutes. Stir in the milk to warm.', pressure: 'Cook everything but the milk at high pressure for 6 minutes, then stir in the milk.' }, 'Crush some of the potato to thicken it.'),
-  r('d', 'Cod in tomato and olive sauce', 30, '', 'cod 6, tomatoes .75, olives 2, onion .33, garlic 2, couscous? .25', 'Slice the onion and garlic. If couscous is on your list, cover it with boiling water and let it stand.', { 'stove+pan': 'Soften the onion and garlic, add the tomatoes and olives for 8 minutes, then nestle in the fish and cover for 8.', microwave: 'Microwave the sauce for 5 minutes, add the fish, cover and cook 5 more.' }, 'Check the fish reads 145°F.'),
-  r('d', 'Miso salmon with rice and asparagus', 30, '', 'salmon 6, miso 1, honey? .5, rice .33, asparagus 1.25', 'Loosen the miso with a spoon of water and brush it over the salmon.', { 'oven+sheet+ricecooker': 'Start the rice cooker. Bake the salmon and asparagus at 425°F for 13 minutes.', 'oven+sheet+stove+pot': 'Simmer the rice in the pot. Bake the salmon and asparagus at 425°F for 13 minutes.', 'airfryer+ricecooker': 'Start the rice cooker. Air fry the salmon and asparagus at 390°F for 9 minutes.' }, 'Check the salmon reads 145°F and serve over the rice.'),
-  r('d', 'Pesto salmon with gnocchi', 25, '', 'salmon 5, pesto 1.5, gnocchi 4.5, tomato 1, spinach 1', 'Dice the tomato and spread half the pesto on the salmon.', { 'oven+sheet': 'Bake the salmon, gnocchi and tomato at 425°F for 16 minutes, then toss through the spinach.', airfryer: 'Air fry the salmon, gnocchi and tomato at 390°F for 11 minutes, then toss through the spinach.' }, 'Check the salmon reads 145°F and spoon over the rest of the pesto.'),
-  r('m', 'Fish sandwiches with slaw', 20, 'k', 'cod 5, bun 1, cabbage 1, yogurt? .1, lemon .5, paprika .33, oil .5', 'Shred the cabbage and dress it with lemon. Rub the fish with the oil and paprika.', { 'stove+pan': 'Fry the fish for 4 minutes a side.', airfryer: 'Air fry the fish at 390°F for 10 minutes.', 'oven+sheet': 'Bake the fish at 425°F for 13 minutes.' }, 'Check the fish reads 145°F and pile into the buns with the slaw.'),
-  r('d', 'Scallops with peas and potatoes', 30, '', 'scallops 5, peas .75, potato 1, butter 1, lemon .5', 'Thaw the scallops and pat them very dry. Cube the potato.', { 'stove+pan+pot': 'Boil the potato for 12 minutes, adding the peas for the last 3, then crush them. Sear the scallops in a very hot pan for 2 minutes a side.' }, 'Serve the scallops over the mash with the lemon.'),
-  r('m', 'Shrimp tacos with mango salsa', 20, 'k', 'shrimp 5, corntort 3, mango .5, cabbage .5, lime .5, chili .33', 'Thaw the shrimp. Dice the mango, shred the cabbage and dress both with lime.', { 'stove+pan': 'Toss the shrimp in the chili powder and sear for 4 minutes, then warm the tortillas.', airfryer: 'Toss the shrimp in the chili powder and air fry at 390°F for 6 minutes.', grill: 'Toss the shrimp in the chili powder and grill in foil for 6 minutes.' }, 'Fill the tortillas once the shrimp are pink.'),
-  r('m', 'Spicy shrimp noodles', 20, 'h', 'shrimp 5, noodles 2.5, gochujang .75, cabbage 1, carrot 1, lime .5', 'Thaw the shrimp. Shred the cabbage and carrot.', { 'stove+pot+pan': 'Boil the noodles in the pot. Sear the shrimp and vegetables for 5 minutes, then stir in the gochujang and a splash of water.' }, 'Toss with the noodles and lime.'),
-  r('l', 'Tuna, white bean and olive salad', 10, '', 'tuna 1, whitebeans .4, olives 1.5, tomato 1, lettuce 1, lemon .5, oil .5', 'Drain the tuna and beans. Chop the tomato and lettuce.', { '': 'Toss everything with the lemon and oil.' }, 'Season with black pepper.'),
-  r('l', 'Smoked salmon rice bowl', 20, '', 'smoked 2.5, rice .33, avocado .5, cucumber .5, edamame? .25, soysauce .25', 'Slice the avocado and cucumber. Thaw any edamame in hot water.', { ricecooker: 'Cook the rice in the rice cooker.', 'stove+pot': 'Simmer the rice in the pot.', microwave: 'Microwave the rice in twice its water for 15 minutes.' }, 'Build the bowls and drizzle with the sauce.'),
-  r('m', 'Tuna tomato pasta', 20, 'k', 'tuna 1, pasta 3, tomatoes .5, garlic 2, olives? 1.5, oil .5', 'Slice the garlic and drain the tuna.', { 'stove+pot+pan': 'Boil the pasta in the pot. Warm the garlic in the oil, add the tomatoes for 8 minutes, then the tuna.' }, 'Toss together and season.'),
-  r('m', 'White bean and kale soup', 25, 'k', 'whitebeans .66, kale 1.5, carrot 1, onion .33, garlic 2, broth 1.5, bread? 1', 'Chop the vegetables and drain the beans.', { 'stove+pot': 'Soften the onion, carrot and garlic, add the beans and broth for 12 minutes, then the kale for 4.', slowcooker: 'Cook everything but the kale and bread on low for 6 hours, then stir in the kale.', pressure: 'Cook everything but the kale and bread at high pressure for 5 minutes, then stir in the kale.' }, 'Crush a few beans to thicken it.'),
-  r('d', 'Eggplant parmesan bake', 40, 'k', 'eggplant .75, marinara .5, mozz .35, bread 1, oil .75', 'Slice the eggplant and brush with the oil. Crumble the bread.', { 'oven+sheet': 'Roast the eggplant at 425°F for 20 minutes, layer on the sauce, cheese and crumbs and bake 12 more.', airfryer: 'Air fry the eggplant at 380°F for 12 minutes, add the sauce, cheese and crumbs and cook 5 more.' }, 'Rest for 5 minutes before serving.'),
-  r('m', 'Miso mushroom noodles', 20, '', 'edamame .5, noodles 2.5, mushroom 1.25, miso 1, spinach 1, sesameoil .5', 'Slice the mushrooms. Loosen the miso with hot water.', { 'stove+pot+pan': 'Boil the noodles in the pot. Brown the mushrooms, then add the edamame and spinach for 3 minutes.' }, 'Toss everything with the miso and oil.'),
-  r('d', 'Chickpea masala with naan', 30, 'h', 'chickpeas .6, naan 1, tomatoes .66, onion .5, garlic 1, ginger 1, curry 1, oil .5', 'Dice the onion, mince the garlic and ginger and drain the chickpeas.', { 'stove+pan': 'Soften the onion in the oil, add the garlic, ginger and curry powder, then the tomatoes and chickpeas for 15 minutes.', slowcooker: 'Cook everything but the naan on low for 6 hours.' }, 'Serve with the naan for scooping.'),
-  r('m', 'Falafel-style pitas', 25, 'k', 'chickpeas .5, pita 1, tahini 1, cucumber .5, tomato .5, garlic 1, cumin .5, lemon .5, oil .75', 'Mash the chickpeas with the garlic and cumin and shape into small patties. Loosen the tahini with lemon and water.', { 'stove+pan': 'Fry the patties in the oil for 4 minutes a side.', airfryer: 'Brush with the oil and air fry at 380°F for 14 minutes.', 'oven+sheet': 'Brush with the oil and bake at 425°F for 20 minutes.' }, 'Fill the pitas with the patties, chopped vegetables and tahini.'),
-  r('d', 'Roast eggplant couscous with tahini', 35, '', 'eggplant .66, couscous .4, chickpeas .33, tahini 1, tomato 1, lemon .5, oil .75', 'Cube the eggplant and toss with the oil. Cover the couscous with two thirds of a cup of boiling water per person.', { 'oven+sheet': 'Roast the eggplant and chickpeas at 425°F for 25 minutes.', airfryer: 'Air fry the eggplant and chickpeas at 390°F for 15 minutes.' }, 'Toss with the couscous and tomato and drizzle with the tahini and lemon.'),
-  r('m', 'Gochujang tofu rice bowl', 30, 'h', 'tofu 8, rice .33, gochujang 1, broccoli 1, scallion 1, oil .5', 'Press and cube the tofu. Chop the broccoli.', { 'stove+pan+pot': 'Simmer the rice in the pot. Fry the tofu in the oil until crisp, add the broccoli and a splash of water for 4 minutes, then the gochujang.', 'stove+pan+ricecooker': 'Start the rice cooker. Fry the tofu in the oil until crisp, add the broccoli and a splash of water for 4 minutes, then the gochujang.' }, 'Serve over the rice with the scallion.'),
-  r('m', 'Ricotta and spinach gnocchi', 20, 'k', 'gnocchi 5.5, ricotta .33, spinach 2, marinara .4', 'Season the ricotta.', { 'stove+pan': 'Simmer the gnocchi in the sauce with a splash of water for 6 minutes, then wilt in the spinach.', 'stove+pot': 'Simmer the gnocchi in the sauce with a splash of water for 6 minutes, then wilt in the spinach.', microwave: 'Microwave the gnocchi and sauce, covered, for 5 minutes, then stir in the spinach.' }, 'Dollop with the ricotta.'),
-  r('m', 'Pesto white bean pasta', 20, 'k', 'whitebeans .4, pasta 3, pesto 1.5, spinach 1.5, lemon .25', 'Drain the beans.', { 'stove+pot': 'Boil the pasta, adding the beans and spinach for the last minute, then drain.' }, 'Toss with the pesto and lemon.'),
-  r('d', 'West African-style sweet potato stew', 35, '', 'chickpeas .4, sweet 1, pb 2, tomatoes .5, kale 1, ginger 1, onion .33', 'Cube the sweet potato, dice the onion and grate the ginger.', { 'stove+pot': 'Simmer everything but the kale with 1 cup water per person for 22 minutes, then stir in the kale.', slowcooker: 'Cook everything but the kale with half a cup of water per person on low for 6 hours, then stir in the kale.', pressure: 'Cook everything but the kale with half a cup of water per person at high pressure for 6 minutes, then stir in the kale.' }, 'Taste and season.'),
-  r('m', 'Black bean burgers', 25, 'k', 'blackbeans .5, bun 1, oats .15, salsa .1, avocado .33, lettuce .5, oil .5', 'Mash the beans with the oats and salsa and shape into patties.', { 'stove+pan': 'Fry the patties in the oil for 5 minutes a side.', airfryer: 'Brush with the oil and air fry at 375°F for 12 minutes.', 'oven+sheet': 'Brush with the oil and bake at 400°F for 20 minutes.' }, 'Build the burgers with the avocado and lettuce.'),
-  r('m', 'Mango black bean rice bowl', 25, 'k', 'blackbeans .5, rice .33, mango .5, pepper .5, lime .5, cumin .25, cilantro? .15', 'Dice the mango and pepper and drain the beans.', { ricecooker: 'Cook the rice in the rice cooker, adding the beans and cumin for the last 5 minutes.', 'stove+pot': 'Simmer the rice in the pot, adding the beans and cumin for the last 5 minutes.', microwave: 'Microwave the rice in twice its water for 15 minutes, then the beans and cumin for 2.' }, 'Top with the mango, pepper and lime.'),
-  r('l', 'Feta and vegetable couscous', 15, 'k', 'couscous .4, feta .2, zucchini .5, pepper .5, olives? 1, lemon .5, oil .5', 'Dice the zucchini and pepper. Cover the couscous with two thirds of a cup of boiling water per person.', { 'stove+pan': 'Fry the vegetables in the oil for 7 minutes.', microwave: 'Microwave the vegetables for 4 minutes.' }, 'Fluff the couscous and toss with everything.'),
-  r('l', 'Pesto chickpea wrap', 10, 'k', 'chickpeas .4, tortilla 1, pesto 1, tomato .5, lettuce 1', 'Drain and lightly crush the chickpeas. Slice the tomato.', { '': 'Mix the chickpeas with the pesto and layer everything on the tortilla.' }, 'Roll tight and cut in half.'),
-  r('m', 'Garlic oil spaghetti with white beans', 20, '', 'whitebeans .4, pasta 3, garlic 4, oil 1, flakes? .15, lemon .5', 'Slice the garlic thin and drain the beans.', { 'stove+pot+pan': 'Boil the pasta in the pot. Warm the garlic gently in the oil until golden, then add the beans.' }, 'Toss with a splash of pasta water and the lemon.'),
-  r('m', 'Lentil and rice pilaf with golden onions', 40, 'k', 'lentils .3, rice .25, onion 1, cumin .33, oil 1, yogurt? .2', 'Slice the onion thin.', { 'stove+pot+pan': 'Simmer the lentils with 2 cups of water per person for 10 minutes, add the rice and cumin for 18. Fry the onion slowly in the oil until deep gold.' }, 'Fork together and top with the onion.'),
-  r('m', 'Egg curry with rice', 30, 'h', 'egg 2, rice .33, tomatoes .66, onion .5, ginger .5, curry .75, oil .5', 'Dice the onion and grate the ginger.', { 'stove+pot+pan+ricecooker': 'Start the rice cooker. Boil the eggs for 9 minutes and peel. Soften the onion in the oil, add the ginger, curry powder and tomatoes for 10 minutes, then the eggs.', 'stove+pot+pan': 'Boil the eggs for 9 minutes, peel, then simmer the rice in the same pot. Soften the onion in the oil, add the ginger, curry powder and tomatoes for 10 minutes, then the eggs.' }, 'Halve the eggs and serve over the rice.'),
-  r('m', 'Potato and pea curry', 30, 'h', 'potato 1.25, peas .66, tomatoes .5, onion .33, ginger 1, curry .75, oil .5', 'Cube the potato small. Dice the onion and grate the ginger.', { 'stove+pot': 'Soften the onion in the oil, add everything but the peas with half a cup of water per person for 18 minutes, then the peas for 3.', pressure: 'Cook everything but the peas with a quarter cup of water per person at high pressure for 5 minutes, then stir in the peas.', microwave: 'Microwave everything but the peas, covered, for 12 minutes, stirring twice, then add the peas for 2.' }, 'Season well.'),
-  r('l', 'Crispy cabbage and egg pancake', 20, '', 'egg 2, cabbage 1.5, oats .2, scallion 2, soysauce .5, oil .75', 'Shred the cabbage fine, slice the scallions and mix with the eggs and oats.', { 'stove+pan': 'Press into the hot oil and fry for 5 minutes a side.' }, 'Cut into wedges and drizzle with the sauce.'),
-  r('m', 'Loaded sweet potato with chickpeas', 30, 'k', 'sweet 1.25, chickpeas .4, tahini 1, spinach 1, lemon .25, cumin .25', 'Prick the sweet potatoes and drain the chickpeas.', { microwave: 'Microwave the sweet potatoes for 8 minutes, turning once, then the chickpeas and cumin for 2.', airfryer: 'Air fry the sweet potatoes at 390°F for 35 minutes, adding the chickpeas and cumin for the last 8.', 'oven+sheet': 'Bake the sweet potatoes at 425°F for 45 minutes, adding the chickpeas and cumin for the last 12.' }, 'Split, fill with the spinach and chickpeas and drizzle with the tahini and lemon.'),
-  // Coffees: mostly iced lattes made with instant coffee
+export const RECIPES = [
   r('c', 'Classic iced latte', 3, '', 'coffee 2, milk 1', 'Stir the coffee with 2 tablespoons of hot water until smooth.', { '': 'Fill a tall glass with ice and pour in the milk.' }, 'Pour the coffee over the top and stir.'),
   r('c', 'Brown sugar cinnamon iced latte', 4, '', 'coffee 2, milk 1, brownsugar 1, cinnamon .15', 'Stir the coffee, sugar and cinnamon with 3 tablespoons of hot water until the sugar melts.', { '': 'Shake with ice in a jar for 15 seconds, until foamy.' }, 'Strain over fresh ice and top with the milk.'),
   r('c', 'Iced vanilla latte', 3, '', 'coffee 2, milk 1, vanilla .5, maple? .75', 'Stir the coffee with 2 tablespoons of hot water, then add the vanilla and any syrup.', { '': 'Fill a tall glass with ice and pour in the milk.' }, 'Pour the coffee over slowly for layers.'),
@@ -401,16 +395,12 @@ export const RECIPES = [
   r('c', 'Salted honey iced latte', 3, '', 'coffee 2, milk 1, honey 1', 'Stir the coffee, honey and a small pinch of salt with 2 tablespoons of hot water.', { '': 'Fill a tall glass with ice and pour in the milk.' }, 'Pour the coffee over the top.'),
   r('c', 'Blended banana iced coffee', 5, '', 'coffee 2, milk .75, banana .5, cocoa? .5', 'Peel the banana and break it up.', { blender: 'Blend everything with a cup of ice until thick.' }, 'Pour and drink straight away.'),
   r('c', 'Warm cinnamon latte', 5, '', 'coffee 2, milk 1, cinnamon .15', 'Put the coffee and cinnamon in a mug with a splash of hot water and stir smooth.', { microwave: 'Microwave the milk for 90 seconds, then shake it in a jar until frothy.', 'stove+pot': 'Warm the milk in the pot, whisking until frothy.' }, 'Pour the milk over the coffee.'),
-
-  // Protein shakes: one scoop each
   r('p', 'Simple protein shake', 2, '', 'whey 1, milk 1', 'Pour the milk into a jar or shaker first so the powder does not clump.', { '': 'Add the powder and shake for 20 seconds.' }, 'Drink cold.'),
   r('p', 'Light protein shake', 2, '', 'whey 1', 'Pour a cup of cold water into a jar or shaker.', { '': 'Add the powder and shake for 20 seconds.' }, 'Drink over ice.'),
   r('p', 'Iced coffee protein shake', 3, '', 'whey 1, coffee 1.5, milk 1', 'Stir the coffee with 2 tablespoons of hot water and let it cool for a minute.', { '': 'Shake the coffee, milk and powder with ice for 20 seconds.' }, 'Pour over fresh ice.'),
   r('p', 'Peanut butter banana shake', 5, '', 'whey 1, milk 1, banana 1, pb 1', 'Peel the banana.', { blender: 'Blend everything with a few ice cubes.' }, 'Drink straight away.'),
   r('p', 'Berry protein shake', 5, '', 'whey 1, milk 1, berries .75', 'Keep the berries frozen for a thicker shake.', { blender: 'Blend everything until smooth.' }, 'Drink straight away.'),
   r('p', 'Chocolate oat shake', 5, '', 'whey 1, milk 1, oats .25, cocoa 1, banana? .5', 'Blend the oats to a powder first.', { blender: 'Add everything else and blend until smooth.' }, 'Let it stand for a minute to thicken.'),
-
-  // Snacks
   r('s', 'Apple and nut butter', 3, 'k', 'apple 1, pb 1.5', 'Slice the apple.', { '': 'Spread or dip.' }, 'Eat straight away so the apple stays crisp.'),
   r('s', 'Banana and walnuts', 1, 'k', 'banana 1, walnuts .15', 'Peel the banana.', { '': 'Eat with a small handful of walnuts.' }, 'Good to carry with you.'),
   r('s', 'Hummus and carrot sticks', 5, 'k', 'hummus .2, carrot 2', 'Cut the carrots into sticks.', { '': 'Dip in the hummus.' }, 'Keeps for a day in the fridge.'),
@@ -429,6 +419,101 @@ export const RECIPES = [
   r('s', 'Mango with lime', 4, 'k', 'mango .75, lime .25', 'Peel and slice the mango.', { '': 'Squeeze over the lime.' }, 'Eat cold.'),
   r('s', 'Cucumber and cream cheese rice cakes', 4, 'k', 'ricecake 2, creamcheese 1.5, cucumber .25', 'Slice the cucumber thin.', { '': 'Spread the rice cakes and layer on the cucumber.' }, 'Eat straight away.'),
   r('s', 'Tomato and white bean toast', 6, '', 'bread 1, whitebeans .2, tomato .5', 'Mash the beans and slice the tomato.', { toaster: 'Toast the bread.', '': 'Use the bread as it is, no toasting needed.' }, 'Pile on the beans and tomato and season.'),
-
-  r('b', 'Mushroom spinach omelette', 15, '', 'egg 3, mushroom 1, spinach 2, mozz? .2, oil .5', 'Slice the mushrooms and beat the eggs.', { 'stove+pan': 'Brown the mushrooms in the oil, wilt the spinach, pour over the eggs and cook until set.', microwave: 'Microwave the vegetables for 2 minutes, add the eggs and cook 2 more, stirring once.' }, 'Fold and serve.'),
+  ...BANK,
 ];
+
+// What club stores really sell: food → [amount per pack, pack, price]. Typical estimates. Anything not listed counts as a triple pack.
+export const CLUB = Object.fromEntries(`
+banana|7|3 lb bunch|2
+apple|12|5.5 lb bag|8
+orange|12|8 lb bag|9
+lemon|14|5 lb bag|8
+lime|18|3 lb bag|6
+avocado|6|6-pack|7
+mango|9|9-pack|11
+onion|20|10 lb bag|8
+redonion|12|8 lb bag|8
+garlic|100|2 lb bag|7
+potato|40|20 lb bag|11
+sweet|12|10 lb box|11
+pepper|6|6-pack|7.5
+tomato|8|8-pack|6
+cherrytom|5|2 lb box|7
+cucumber|12|12-pack mini|6
+zucchini|6|3 lb bag|6
+celery|18|2-pack|4
+carrot|40|5 lb bag|5.5
+lettuce|24|6-pack of hearts|5.5
+spinach|16|1 lb box|4.5
+broccoli|14|3 lb bag|7
+mushroom|9|24 oz pack|5
+greenbeans|10|2 lb bag|6
+asparagus|7|2 lb bag|7
+berries|12|4 lb bag|13
+egg|24|2 dozen|7
+milk|32|2 one-gallon jugs|7
+yogurt|6|48 oz tub|6.5
+butter|64|4-pack of 8 oz|13
+cheddar|10|2.5 lb bag|10
+mozz|10|2.5 lb bag|10
+feta|5|24 oz tub|10
+parm|96|24 oz tub|13
+cottage|6|2 tubs of 24 oz|6.5
+cream|4|32 oz carton|5.5
+sourcream|6|48 oz tub|5
+creamcheese|48|6-pack of 8 oz|12
+bread|44|2 loaves|6.5
+bun|16|2 packs of 8|6
+bagel|12|2 packs of 6|7
+tortilla|30|30-pack|6
+pita|12|12-pack|5
+baguette|20|2 loaves|5.5
+chicken|96|6 lb pack|18
+thigh|96|6 lb pack|16
+wholechicken|144|2 whole chickens|13
+drumstick|96|6 lb pack|8
+turkey|96|6 lb pack|24
+beef|72|4.5 lb pack|25
+steak|72|4.5 lb pack|45
+chuck|72|4.5 lb roast|38
+pork|72|4.5 lb pack|14
+porkshoulder|128|8 lb roast|20
+bacon|56|4 packs of 12 oz|20
+salmon|40|2.5 lb pack|28
+tilapia|64|4 lb bag|19
+cod|32|2 lb bag|20
+shrimp|32|2 lb bag|17
+tuna|8|8-pack|14
+rice|56|25 lb bag|14
+pasta|96|6-pack of 1 lb|10
+oats|31|10 lb box|10
+quinoa|11|4.5 lb bag|12
+flour|90|25 lb bag|10
+sugar|362|10 lb bag|9
+oil|135|2 L bottle|22
+vegoil|320|5 qt jug|13
+peanuts|13|4 lb bag|8
+pb|96|2 jars of 28 oz|11
+almonds|9|2 lb bag|11
+walnuts|13|3 lb bag|12
+cashews|9|2.5 lb jar|16
+honey|108|5 lb jug|17
+tomatoes|8|8-pack|8
+paste|132|12-pack|9
+blackbeans|8|8-pack|8
+kidney|8|8-pack|8
+chickpeas|8|8-pack|8.5
+chickenstock|24|6-pack of 32 oz|12
+broth|24|6-pack of 32 oz|13
+cocomilk|6|6-pack|11
+marinara|9|3 jars|10
+ketchup|132|2 bottles of 40 oz|8
+mayo|128|64 oz jar|9
+corn|15|5 lb bag|7
+peas|15|5 lb bag|7
+`.trim().split('\n').map((l) => { const [id, per, pack, price] = l.split('|'); return [id, { per: +per, pack, price: +price }]; }));
+
+// Days a food keeps after shopping, opened packs included. By aisle, with exceptions.
+const KEEPS = [7, 3, 14, 7, 365, 365, 180];
+const KEEP = { potato: 30, onion: 30, redonion: 30, shallot: 30, garlic: 60, sweet: 21, squash: 45, cabbage: 30, redcabbage: 30, carrot: 28, beet: 21, turnip: 21, celery: 14, apple: 28, orange: 21, lemon: 21, lime: 21, ginger: 21, banana: 6, avocado: 5, mushroom: 6, berries: 180, bacon: 14, chorizo: 21, ham: 7, smoked: 7, egg: 28, butter: 60, parm: 60, cheddar: 28, mozz: 21, swiss: 28, tortilla: 30, corntort: 30, rice: 365, quinoa: 365, pasta: 365, gfpasta: 365, macaroni: 365, lasagna: 365, eggnoodles: 365, noodles: 365, ricepaper: 365, bulgur: 365, couscous: 365, oats: 365, gfoats: 365, granola: 90, broth: 10, chickenstock: 10, beefstock: 10, fishstock: 10, cocomilkcup: 5, marinara: 7, salsa: 14, hummus: 7, pesto: 14, olives: 30, paste: 7 };
+export const keeps = (id) => KEEP[id] ?? KEEPS[AISLES.indexOf(FOOD[id].aisle)];
